@@ -52,7 +52,7 @@ contract.
 ### devshell
 
 I'm increasingly making use of [devshells](https://github.com/numtide/devshell) to manage nixpkgs that activate on-demand. Basically an OS-level virtual environment.
-Devshell activation is done via a [shell function](https://github.com/r6t/nixos-r6t/blob/bddac92b6da1879f021f0b3f7875e4dd65acefe0/modules/home/fish/default.nix#L55) to allow quick devshell activation without explicitly specifying my flake path:
+Devshell activation is done via the [`nd` fish function](modules/home/fish/config.nix) to allow quick devshell activation without explicitly specifying my flake path:
 
 - Default/Nix: `nd`
 - Add name argument for other devshells. Ex: `nd aws`

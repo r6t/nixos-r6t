@@ -1,6 +1,6 @@
 ---
 name: host-troubleshooting
-description: Use for diagnosing host freezes, GPU or kernel instability, hardware-specific failures, boot issues, and prior goldenball freeze investigations in this repository.
+description: Use for diagnosing host freezes, GPU or kernel instability, hardware-specific failures, boot issues, and prior private freeze investigations in this repository.
 ---
 
 # Host Troubleshooting

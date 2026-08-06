@@ -88,6 +88,7 @@ let
     "v4l-utils"
     "wg-metrics"
     "yubikey-luks-enroll"
+    "z13"
     "zfs-pool"
     "zola"
   ];
