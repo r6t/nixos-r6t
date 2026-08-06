@@ -212,7 +212,7 @@ let
         -- Auto-reload files when changed externally (by OpenCode, git, etc.)
         -- This works together with autoread option to automatically reload buffers
         local autoread_group = vim.api.nvim_create_augroup("autoread", { clear = true })
-        
+
         -- Check for file changes when entering a buffer or gaining focus
         vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold" }, {
           group = autoread_group,
@@ -224,7 +224,7 @@ let
             end
           end,
         })
-        
+
         -- Suppress the "file changed" prompt and reload automatically
         vim.api.nvim_create_autocmd("FileChangedShellPost", {
           group = autoread_group,

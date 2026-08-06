@@ -72,12 +72,12 @@ wrapHome {
         description = "Enter a named devshell from the configured flake path (aws, media, etc).";
         body = ''
           set -l flake_path "${cfg.flakePath}"
-          
+
           if not test -d "$flake_path"
             echo "Error: No flake found at $flake_path"
             return 1
           end
-          
+
           set -l shell_name $argv[1]
           if test -z "$shell_name"
               nix develop $flake_path# --command fish
@@ -165,7 +165,7 @@ wrapHome {
         body = ''
           # AWS credentials indicator
           set -l aws_indicator ""
-          
+
           # Check for custom profile name first (set by 'i' function)
           if test -n "$AWS_PROFILE_NAME"
             set aws_indicator $AWS_PROFILE_NAME
@@ -177,7 +177,7 @@ wrapHome {
             # No profile env var set but credentials present — use "default" profile
             set aws_indicator "default"
           end
-          
+
           if test -n "$aws_indicator"
             # Use oxocarbon yellow (palette 3) for background, black for text
             echo -n (set_color 262626 --background ffe97b)" ☁ $aws_indicator "(set_color normal)
@@ -202,7 +202,7 @@ wrapHome {
       # Universal user paths
       fish_add_path $HOME/.nix-profile/bin
       fish_add_path $HOME/.local/bin
-      
+
       # Ensure nix command is available (Determinate Nix installation)
       # This is especially important in devshells which strip system PATH
       fish_add_path /nix/var/nix/profiles/default/bin
