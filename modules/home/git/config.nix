@@ -9,6 +9,7 @@ let
     pre-commit
     gh
     glab
+    mr
   ];
 
   # Shared git configuration

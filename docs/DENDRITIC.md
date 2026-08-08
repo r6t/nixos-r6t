@@ -16,7 +16,7 @@ Stable external outputs:
 
 Concrete `nixosConfigurations` are intentionally private. Downstream Home
 and work flakes should compose host systems from `modules.nixos.*`, then add
-their own private host facts. Downstream standalone Home Manager users should
+their own host-specific facts. Downstream standalone Home Manager users should
 import only the portable `homeManagerModules.*` they need, then enable features
 through `mine.home.*` options.
 
@@ -43,10 +43,10 @@ modules.
 This is intentional auto-discovery: adding a plain directory does nothing;
 adding `flake-module.nix` opts that directory into flake outputs.
 
-## Private Host Composition
+## Private Flake Host Composition
 
-Private hosts import public profiles from `nixos-r6t.modules.nixos.*` and then
-add private host files:
+The private flake imports public profiles from `nixos-r6t.modules.nixos.*` and
+then adds host files:
 
 - reusable profiles from `nixos-r6t.modules.nixos.*`
 - `hosts/<host>/configuration.nix` in the private flake
@@ -109,7 +109,7 @@ Migrated leaves use this shape:
 - `config.nix`: active implementation, with no legacy `mine.<leaf>.enable` gate.
 - `default.nix`: compatibility wrapper that preserves old `mine.*.enable` usage.
 
-Profiles and private hosts direct-import `options.nix` and `config.nix`. They
+Profiles and host configs direct-import `options.nix` and `config.nix`. They
 should not import a leaf `default.nix` just to turn on an enable option.
 
 Once a feature is direct-imported, `mine.<leaf>.enable = false` no longer

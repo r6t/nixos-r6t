@@ -25,14 +25,13 @@ Keep public:
 ## Wrapper Shape
 
 A private flake should import this repo and instantiate real hosts there. In a
-single-user deployment where Gitea is primary, the private flake can lock the
-public layer from the Gitea repository and use local `--override-input` only for
-temporary same-checkout testing.
+single-user workspace, the private flake can consume this public layer through an
+absolute local `path:` input so sibling checkout changes evaluate together.
 
 ```nix
 {
   inputs = {
-    nixos-r6t.url = "git+ssh://git@example.invalid/owner/nixos-r6t.git";
+    nixos-r6t.url = "path:/home/replace-me/git/nix/nixos-r6t";
 
     nixpkgs.follows = "nixos-r6t/nixpkgs";
     flake-parts.follows = "nixos-r6t/flake-parts";
@@ -70,9 +69,9 @@ temporary same-checkout testing.
 ```
 
 The private wrapper can also use the dendritic `flake.modules.nixos.<host>` shape
-and a small host-registration helper; the important boundary is that private host
-facts stay in the private flake while reusable profile imports come from
-`inputs.nixos-r6t.modules.nixos.*`.
+and a small host-registration helper; the important boundary is that
+host-specific facts stay in the private flake while reusable profile imports
+come from `inputs.nixos-r6t.modules.nixos.*`.
 
 ## Migration Notes
 
@@ -81,9 +80,6 @@ public module code during migration. Do not rely on ignored files as the only
 copy long term; move them into the private flake checkout before cleaning the
 workspace.
 
-For local development against an uncommitted public checkout, prefer a temporary
-override instead of changing the committed private input:
-
-```fish
-nix eval --override-input nixos-r6t git+file:///path/to/nixos-r6t .#nixosConfigurations --apply builtins.attrNames
-```
+For local development, point the private wrapper's `nixos-r6t` input at the
+canonical sibling checkout path. Commit public-layer changes in this repo and
+host-specific composition changes in the private repo separately.

@@ -3,6 +3,7 @@
 let
   cfg = config.mine.home.fish;
   wrapHome = import ../../lib/mkPortableHomeConfig.nix { inherit isNixOS userConfig; };
+  rebuildUpdateInputs = lib.concatStringsSep " " (map lib.escapeShellArg cfg.updateInputsBeforeRebuild);
 in
 wrapHome {
   home.packages = with pkgs; [
@@ -190,9 +191,14 @@ wrapHome {
         description = "Run nixos-rebuild switch --flake for the current host.";
         body = ''
           set flake_path "${cfg.flakePath}"
+          set -l update_inputs ${rebuildUpdateInputs}
           set current_hostname (hostname)
           echo "nixos-rebuild for: $current_hostname"
-          echo "sudo nixos-rebuild switch --flake '$flake_path#$current_hostname'"
+          echo "flake: $flake_path#$current_hostname"
+          if test (count $update_inputs) -gt 0
+            echo "updating flake inputs: $update_inputs"
+            nix flake update --flake "$flake_path" $update_inputs
+          end
           sudo nixos-rebuild switch --flake "$flake_path#$current_hostname"
         '';
       };

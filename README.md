@@ -16,8 +16,8 @@ See `docs/PRIVATE-FLAKE.md` for the private wrapper pattern.
 
 ### NixOS and Home Manager
 
-Private host flakes import profiles from this repo and build NixOS plus Home
-Manager in one step. A private host rebuild can still use a local helper such as:
+The private flake imports profiles from this repo and builds NixOS plus Home
+Manager in one step. A rebuild can still use a local helper such as:
 
 ```fish
 nrs

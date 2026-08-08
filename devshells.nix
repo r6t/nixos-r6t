@@ -84,6 +84,7 @@ let
   baseTools = with pkgs; [
     codex
     fish
+    mr
   ];
   pythonTools = with pkgs; [
     (python3.withPackages (ps: with ps; [

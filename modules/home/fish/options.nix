@@ -6,8 +6,14 @@
 
     flakePath = lib.mkOption {
       type = lib.types.str;
-      default = "${userConfig.homeDirectory}/git/nixos-r6t";
+      default = "${userConfig.homeDirectory}/git/nix/nixos-r6t";
       description = "Default flake path used by fish helpers such as nd and nrs.";
+    };
+
+    updateInputsBeforeRebuild = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Flake inputs to update before nrs runs nixos-rebuild.";
     };
   };
 }
