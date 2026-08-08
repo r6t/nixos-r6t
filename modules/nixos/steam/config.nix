@@ -18,9 +18,9 @@ let
       Usage: steam-profile-launcher [--dry-run] <profile> -- <steam command...>
 
       Profiles:
-        native-1920     GameMode + MangoHud, appends -resx/-resy
-        native-2560     GameMode + MangoHud, appends -resx/-resy
-        native-3840     GameMode + MangoHud, fixed 16:9, appends -resx/-resy
+        native-1920     GameMode + MangoHud, appends -ResX/-ResY
+        native-2560     GameMode + MangoHud, appends -ResX/-ResY
+        native-3840     GameMode + MangoHud, fixed 16:9, appends -ResX/-ResY
         gamescope-1920  Windowed Gamescope, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
         gamescope-2560  Windowed Gamescope, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
         gamescope-3840  Windowed Gamescope, fixed 16:9, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
@@ -183,7 +183,7 @@ let
       fi
 
       if [ "$strategy" = "native" ]; then
-        launch_command=(gamemoderun mangohud "$@" "-resx=$game_width" "-resy=$game_height")
+        launch_command=(gamemoderun mangohud "$@" "-ResX=$game_width" "-ResY=$game_height")
       else
         gamescope_args=(
           --backend wayland
