@@ -16,16 +16,19 @@ def iter_files(root: Path):
     if git_dir.exists():
         result = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-z"],
-            check=True,
+            check=False,
+            stderr=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
         )
-        for name in result.stdout.decode("utf-8", "surrogateescape").split("\0"):
-            if name:
-                yield root / name
-        return
+        if result.returncode == 0:
+            for name in result.stdout.decode("utf-8", "surrogateescape").split("\0"):
+                if name:
+                    yield root / name
+            return
 
+    ignored_dirs = {".direnv", ".git"}
     for path in root.rglob("*"):
-        if path.is_file() and ".git" not in path.parts:
+        if path.is_file() and ignored_dirs.isdisjoint(path.parts):
             yield path
 
 

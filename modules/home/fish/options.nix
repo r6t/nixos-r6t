@@ -6,7 +6,7 @@
 
     flakePath = lib.mkOption {
       type = lib.types.str;
-      default = "${userConfig.homeDirectory}/git/nix/nixos-r6t";
+      default = "${userConfig.homeDirectory}/git/nixos/nixos-r6t";
       description = "Default flake path used by fish helpers such as nd and nrs.";
     };
 

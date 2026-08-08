@@ -16,14 +16,14 @@ This repo intentionally exports no concrete `nixosConfigurations`.
 Local workspace shape:
 
 ```text
-~/git/nix/nixos-r6t
-~/git/nix/nixos-r6t-private
+~/git/nixos/nixos-r6t
+~/git/nixos/nixos-r6t-private
 ```
 
 The private flake consumes this repo through:
 
 ```nix
-nixos-r6t.url = "path:/home/r6t/git/nix/nixos-r6t";
+nixos-r6t.url = "path:/home/replace-me/git/nixos/nixos-r6t";
 ```
 
 Useful references:

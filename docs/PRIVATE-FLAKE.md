@@ -19,15 +19,15 @@ Keep private:
 Local wrapper input:
 
 ```nix
-nixos-r6t.url = "path:/home/r6t/git/nix/nixos-r6t";
+nixos-r6t.url = "path:/home/replace-me/git/nixos/nixos-r6t";
 ```
 
 Nix locks `path:` inputs by content hash. For local iteration, refresh only the
 private wrapper's local public-flake input before rebuild:
 
 ```fish
-nix flake update --flake ~/git/nix/nixos-r6t-private nixos-r6t
-nixos-rebuild switch --flake ~/git/nix/nixos-r6t-private#(hostname)
+nix flake update --flake ~/git/nixos/nixos-r6t-private nixos-r6t
+nixos-rebuild switch --flake ~/git/nixos/nixos-r6t-private#(hostname)
 ```
 
 That updates the locked local `nixos-r6t` snapshot. Upstream pins still move only
