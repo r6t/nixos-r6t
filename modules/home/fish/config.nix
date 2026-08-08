@@ -88,6 +88,61 @@ wrapHome {
         '';
       };
 
+      mra = {
+        description = "Stage all changes in repos registered by this myrepos workspace.";
+        body = ''
+          if not test -f .mrconfig
+            echo "Error: run from a myrepos workspace root containing .mrconfig"
+            return 2
+          end
+          command mr --config .mrconfig -d . run git add -A
+        '';
+      };
+
+      mrb = {
+        description = "Show brief status for repos registered by this myrepos workspace.";
+        body = ''
+          if not test -f .mrconfig
+            echo "Error: run from a myrepos workspace root containing .mrconfig"
+            return 2
+          end
+          command mr --config .mrconfig -d . brief
+        '';
+      };
+
+      mrs = {
+        description = "Show status for repos registered by this myrepos workspace.";
+        body = ''
+          if not test -f .mrconfig
+            echo "Error: run from a myrepos workspace root containing .mrconfig"
+            return 2
+          end
+          command mr --config .mrconfig -d . status
+        '';
+      };
+
+      mrc = {
+        description = "Commit staged changes in repos registered by this myrepos workspace.";
+        body = ''
+          if not test -f .mrconfig
+            echo "Error: run from a myrepos workspace root containing .mrconfig"
+            return 2
+          end
+          command mr --config .mrconfig -d . run git commit $argv
+        '';
+      };
+
+      mrp = {
+        description = "Push repos registered by this myrepos workspace.";
+        body = ''
+          if not test -f .mrconfig
+            echo "Error: run from a myrepos workspace root containing .mrconfig"
+            return 2
+          end
+          command mr --config .mrconfig -d . run git push
+        '';
+      };
+
       fish_prompt = {
         body = ''
           set -l host (hostname)

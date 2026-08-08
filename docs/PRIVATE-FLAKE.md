@@ -1,85 +1,40 @@
 # Private Wrapper Flake
 
-This public repo is the reusable module/profile layer. A separate private flake
-owns real hosts, hardware inventory, LAN/storage topology, Incus runtime state,
-and private runbooks.
-
-## Boundary
-
-Keep private:
-
-- `hosts/`
-- Incus image definitions, runtime profiles, and seed files
-- host-specific scripts and troubleshooting runbooks
-- real MACs, PCI/USB IDs, static leases, LAN IPs, hostnames, storage UUIDs, and
-  local paths
-- local agent instructions that mention private infrastructure
+`nixos-r6t` is the public reusable layer. A private wrapper flake owns real
+hosts, hardware inventory, LAN/storage topology, Incus runtime state, and
+runbooks.
 
 Keep public:
 
 - reusable NixOS/Home Manager modules
 - reusable profiles under `modules/profiles/`
-- generic packages under `pkgs/`
-- devshells and formatting/check wiring
+- generic packages, devshells, checks, and shared helpers
 
-## Wrapper Shape
+Keep private:
 
-A private flake should import this repo and instantiate real hosts there. In a
-single-user workspace, the private flake can consume this public layer through an
-absolute local `path:` input so sibling checkout changes evaluate together.
+- `hosts/`, containers, runtime profiles, seed files, and runbooks
+- MACs, PCI/USB IDs, static leases, hostnames, storage UUIDs, and local paths
+- SOPS/default secret paths and local agent instructions
+
+Local wrapper input:
 
 ```nix
-{
-  inputs = {
-    nixos-r6t.url = "path:/home/replace-me/git/nix/nixos-r6t";
-
-    nixpkgs.follows = "nixos-r6t/nixpkgs";
-    flake-parts.follows = "nixos-r6t/flake-parts";
-    home-manager.follows = "nixos-r6t/home-manager";
-    hardware.follows = "nixos-r6t/hardware";
-    nix-flatpak.follows = "nixos-r6t/nix-flatpak";
-    nixvim.follows = "nixos-r6t/nixvim";
-    plasma-manager.follows = "nixos-r6t/plasma-manager";
-    pre-commit-hooks.follows = "nixos-r6t/pre-commit-hooks";
-    sops-nix.follows = "nixos-r6t/sops-nix";
-  };
-
-  outputs = inputs@{ flake-parts, ... }:
-    flake-parts.lib.mkFlake { inherit inputs; } {
-      systems = [ "x86_64-linux" ];
-
-      flake.nixosConfigurations.example-host = inputs.nixpkgs.lib.nixosSystem {
-        system = "x86_64-linux";
-        specialArgs = {
-          inherit inputs;
-          userConfig = {
-            username = "replace-me";
-            homeDirectory = "/home/replace-me";
-          };
-          isNixOS = true;
-        };
-        modules = [
-          inputs.nixos-r6t.modules.nixos.r6t-base
-          inputs.nixos-r6t.modules.nixos.r6t-home-core
-          ./hosts/example-host/configuration.nix
-        ];
-      };
-    };
-}
+nixos-r6t.url = "path:/home/r6t/git/nix/nixos-r6t";
 ```
 
-The private wrapper can also use the dendritic `flake.modules.nixos.<host>` shape
-and a small host-registration helper; the important boundary is that
-host-specific facts stay in the private flake while reusable profile imports
-come from `inputs.nixos-r6t.modules.nixos.*`.
+Nix locks `path:` inputs by content hash. For local iteration, refresh only the
+private wrapper's local public-flake input before rebuild:
 
-## Migration Notes
+```fish
+nix flake update --flake ~/git/nix/nixos-r6t-private nixos-r6t
+nixos-rebuild switch --flake ~/git/nix/nixos-r6t-private#(hostname)
+```
 
-This public repo ignores private paths so local copies can remain beside the
-public module code during migration. Do not rely on ignored files as the only
-copy long term; move them into the private flake checkout before cleaning the
-workspace.
+That updates the locked local `nixos-r6t` snapshot. Upstream pins still move only
+when `nixos-r6t/flake.lock` is updated separately.
 
-For local development, point the private wrapper's `nixos-r6t` input at the
-canonical sibling checkout path. Commit public-layer changes in this repo and
-host-specific composition changes in the private repo separately.
+Use public profiles from `inputs.nixos-r6t.modules.nixos.*`, then add private
+host files such as `./hosts/<host>/configuration.nix`.
+
+Concrete `nixosConfigurations.<host>` belong in the private wrapper. Public-layer
+changes and private host-composition changes are reviewed in their own repos.
