@@ -18,17 +18,96 @@ let
       Usage: steam-profile-launcher [--dry-run] <profile> -- <steam command...>
 
       Profiles:
-        native-16x10-1920x1200     GameMode + MangoHud, appends -resx/-resy
-        native-16x9-1920x1080      GameMode + MangoHud, appends -resx/-resy
-        gamescope-16x10-1920x1200  Windowed Gamescope, game sees 1920x1200 @ 180 Hz, LD_PRELOAD workaround, no GameMode
-        gamescope-16x9-1920x1080   Windowed Gamescope, game sees 1920x1080 @ 180 Hz, LD_PRELOAD workaround, no GameMode
+        native-1920     GameMode + MangoHud, appends -resx/-resy
+        native-2560     GameMode + MangoHud, appends -resx/-resy
+        native-3840     GameMode + MangoHud, fixed 16:9, appends -resx/-resy
+        gamescope-1920  Windowed Gamescope, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
+        gamescope-2560  Windowed Gamescope, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
+        gamescope-3840  Windowed Gamescope, fixed 16:9, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
+
+      Resolution/FPS selection:
+        Connected external 16:9 DRM display present: WIDTHx9/16 @ 240 FPS
+        Otherwise assume the usable screen is 16:10: WIDTHx10/16 @ 180 FPS
+        3840 profiles are always 16:9 and skip external display detection.
+        Active window/output placement is ignored.
+
+      Legacy aliases:
+        native-16x10-1920x1200, native-16x9-1920x1080 -> native-1920
+        gamescope-16x10-1920x1200, gamescope-16x9-1920x1080 -> gamescope-1920
 
       Prefer native profiles first. Gamescope profiles are for A/B testing or
       games that need resolution spoofing/upscaling.
 
       Steam launch option example:
-        steam-profile-launcher native-16x10-1920x1200 -- %command%
+        steam-profile-launcher native-1920 -- %command%
       EOF
+      }
+
+      mode_is_16x9() {
+        local mode width height
+
+        mode="$1"
+        width="''${mode%x*}"
+        height="''${mode#*x}"
+
+        case "$mode" in
+          [0-9]*x[0-9]*) ;;
+          *) return 1 ;;
+        esac
+
+        case "$width$height" in
+          ""|*[!0-9]*) return 1 ;;
+        esac
+
+        [ $((width * 9)) -eq $((height * 16)) ]
+      }
+
+      select_display_profile() {
+        local target_width status_file connector_dir connector_name status mode_file mode
+
+        target_width="$1"
+        aspect="16:10"
+        game_width="$target_width"
+        game_height=$((target_width * 10 / 16))
+        game_refresh=180
+        display_reason="no connected external 16:9 DRM display preferred mode found"
+
+        for status_file in /sys/class/drm/card*-*/status; do
+          [ -e "$status_file" ] || continue
+
+          IFS= read -r status < "$status_file" || continue
+          [ "$status" = "connected" ] || continue
+
+          connector_dir="''${status_file%/status}"
+          connector_name="''${connector_dir##*/}"
+          case "$connector_name" in
+            *-eDP-*|*-LVDS-*|*-DSI-*) continue ;;
+          esac
+
+          mode_file="$connector_dir/modes"
+          [ -r "$mode_file" ] || continue
+
+          IFS= read -r mode < "$mode_file" || continue
+          if mode_is_16x9 "$mode"; then
+            aspect="16:9"
+            game_width="$target_width"
+            game_height=$((target_width * 9 / 16))
+            game_refresh=240
+            display_reason="connected external 16:9 DRM display $connector_name has preferred mode $mode"
+            return
+          fi
+        done
+      }
+
+      select_fixed_16x9_profile() {
+        local target_width
+
+        target_width="$1"
+        aspect="16:9"
+        game_width="$target_width"
+        game_height=$((target_width * 9 / 16))
+        game_refresh=240
+        display_reason="fixed 16:9 profile; external display detection skipped"
       }
 
       dry_run=0
@@ -38,38 +117,45 @@ let
       fi
 
       profile="''${1:-}"
+      canonical_profile=""
       strategy=""
+      target_width=""
       aspect=""
       game_width=""
       game_height=""
       game_refresh=""
+      display_reason=""
 
       case "$profile" in
-        native-16x10-1920x1200)
+        native-1920|native-16x10-1920x1200|native-16x9-1920x1080)
+          canonical_profile="native-1920"
           strategy="native"
-          aspect="16:10"
-          game_width=1920
-          game_height=1200
+          target_width=1920
           ;;
-        native-16x9-1920x1080)
+        native-2560)
+          canonical_profile="native-2560"
           strategy="native"
-          aspect="16:9"
-          game_width=1920
-          game_height=1080
+          target_width=2560
           ;;
-        gamescope-16x10-1920x1200)
-          strategy="gamescope"
-          aspect="16:10"
-          game_width=1920
-          game_height=1200
-          game_refresh=180
+        native-3840)
+          canonical_profile="native-3840"
+          strategy="native"
+          target_width=3840
           ;;
-        gamescope-16x9-1920x1080)
+        gamescope-1920|gamescope-16x10-1920x1200|gamescope-16x9-1920x1080)
+          canonical_profile="gamescope-1920"
           strategy="gamescope"
-          aspect="16:9"
-          game_width=1920
-          game_height=1080
-          game_refresh=180
+          target_width=1920
+          ;;
+        gamescope-2560)
+          canonical_profile="gamescope-2560"
+          strategy="gamescope"
+          target_width=2560
+          ;;
+        gamescope-3840)
+          canonical_profile="gamescope-3840"
+          strategy="gamescope"
+          target_width=3840
           ;;
         *)
           printf 'Unknown profile: %s\n' "$profile" >&2
@@ -78,6 +164,12 @@ let
           ;;
       esac
       shift
+
+      if [ "$target_width" -eq 3840 ]; then
+        select_fixed_16x9_profile "$target_width"
+      else
+        select_display_profile "$target_width"
+      fi
 
       if [ "''${1:-}" != "--" ]; then
         usage >&2
@@ -100,6 +192,7 @@ let
           --nested-width "$game_width"
           --nested-height "$game_height"
           --nested-refresh "$game_refresh"
+          --framerate-limit "$game_refresh"
           --scaler fit
           --mangoapp
           --force-windows-fullscreen
@@ -112,11 +205,14 @@ let
 
       if [ "$dry_run" -eq 1 ]; then
         printf 'profile=%s\n' "$profile"
+        printf 'canonical_profile=%s\n' "$canonical_profile"
         printf 'strategy=%s\n' "$strategy"
         printf 'aspect=%s\n' "$aspect"
+        printf 'display_detection=%s\n' "$display_reason"
         printf 'resolution=%sx%s\n' "$game_width" "$game_height"
-        if [ -n "$game_refresh" ]; then
-          printf 'refresh=%sHz\n' "$game_refresh"
+        if [ "$strategy" = "gamescope" ]; then
+          printf 'gamescope_fps_limit=%s\n' "$game_refresh"
+          printf 'nested_refresh=%sHz\n' "$game_refresh"
         fi
         printf 'command:'
         printf ' %q' "''${launch_command[@]}"
