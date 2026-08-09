@@ -18,6 +18,7 @@ let
       Usage: steam-profile-launcher [--dry-run] <profile> -- <steam command...>
 
       Profiles:
+        native-competitive  GameMode + MangoHud, display-native low-latency profile
         native-1920     GameMode + MangoHud, appends -ResX/-ResY
         native-2560     GameMode + MangoHud, appends -ResX/-ResY
         native-3840     GameMode + MangoHud, fixed 16:9, appends -ResX/-ResY
@@ -26,6 +27,7 @@ let
         gamescope-3840  Windowed Gamescope, fixed 16:9, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
 
       Resolution/FPS selection:
+        native-competitive uses the external 16:9 display's preferred mode, or 2560x1600 internal fallback.
         Connected external 16:9 DRM display present: WIDTHx9/16 @ 240 FPS
         Otherwise assume the usable screen is 16:10: WIDTHx10/16 @ 180 FPS
         3840 profiles are always 16:9 and skip external display detection.
@@ -110,6 +112,44 @@ let
         display_reason="fixed 16:9 profile; external display detection skipped"
       }
 
+      select_native_competitive_profile() {
+        local status_file connector_dir connector_name status mode_file mode width height
+
+        aspect="16:10"
+        game_width=2560
+        game_height=1600
+        game_refresh=180
+        display_reason="no connected external 16:9 DRM display preferred mode found; using internal native fallback"
+
+        for status_file in /sys/class/drm/card*-*/status; do
+          [ -e "$status_file" ] || continue
+
+          IFS= read -r status < "$status_file" || continue
+          [ "$status" = "connected" ] || continue
+
+          connector_dir="''${status_file%/status}"
+          connector_name="''${connector_dir##*/}"
+          case "$connector_name" in
+            *-eDP-*|*-LVDS-*|*-DSI-*) continue ;;
+          esac
+
+          mode_file="$connector_dir/modes"
+          [ -r "$mode_file" ] || continue
+
+          IFS= read -r mode < "$mode_file" || continue
+          if mode_is_16x9 "$mode"; then
+            width="''${mode%x*}"
+            height="''${mode#*x}"
+            aspect="16:9"
+            game_width="$width"
+            game_height="$height"
+            game_refresh=240
+            display_reason="connected external 16:9 DRM display $connector_name has preferred mode $mode"
+            return
+          fi
+        done
+      }
+
       dry_run=0
       if [ "''${1:-}" = "--dry-run" ]; then
         dry_run=1
@@ -127,6 +167,11 @@ let
       display_reason=""
 
       case "$profile" in
+        native-competitive)
+          canonical_profile="native-competitive"
+          strategy="native"
+          target_width=0
+          ;;
         native-1920|native-16x10-1920x1200|native-16x9-1920x1080)
           canonical_profile="native-1920"
           strategy="native"
@@ -165,7 +210,9 @@ let
       esac
       shift
 
-      if [ "$target_width" -eq 3840 ]; then
+      if [ "$canonical_profile" = "native-competitive" ]; then
+        select_native_competitive_profile
+      elif [ "$target_width" -eq 3840 ]; then
         select_fixed_16x9_profile "$target_width"
       else
         select_display_profile "$target_width"
