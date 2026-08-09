@@ -31,6 +31,7 @@ result = subprocess.run(
     stdout=subprocess.PIPE,
 )
 files = [Path(p) for p in result.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+files = [path for path in files if path.exists() or path.is_symlink()]
 errors = []
 byte_style_excluded_suffixes = {".diff", ".patch", ".svg"}
 
