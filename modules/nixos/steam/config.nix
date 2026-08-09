@@ -8,7 +8,6 @@ let
       coreutils
       gamemode
       gamescope
-      kdePackages.qttools # qdbus for KWin placement scripting
       mangohud
     ];
     text = ''
@@ -19,23 +18,21 @@ let
       Usage: steam-profile-launcher [--dry-run] <profile> -- <steam command...>
 
       Profiles:
-        native       GameMode + MangoHud, fullscreen display-native low-latency profile
-        native-1920  GameMode + MangoHud, diagnostic fixed-width profile
-        native-2560  GameMode + MangoHud, diagnostic fixed-width profile
-        native-3840  GameMode + MangoHud, fixed 16:9 diagnostic profile
-        gamescope-1920  Windowed Gamescope, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
-        gamescope-2560  Windowed Gamescope, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
-        gamescope-3840  Windowed Gamescope, fixed 16:9, fps limited by Gamescope, LD_PRELOAD workaround, no GameMode
+        native          Default native fullscreen profile
+        gamescope-1920  Gamescope fallback at 1920-wide, FPS limited by Gamescope
+        gamescope-2560  Gamescope fallback at 2560-wide, FPS limited by Gamescope
+        gamescope-3840  Gamescope fallback at 3840x2160, FPS limited by Gamescope
 
       Resolution/FPS selection:
         native uses an external 3840x2160 preferred DRM mode when present, or 2560x1600 internal fallback.
         Connected external 16:9 DRM display present: WIDTHx9/16 @ 240 FPS
         Otherwise assume the usable screen is 16:10: WIDTHx10/16 @ 180 FPS
-        3840 profiles are always 16:9 and skip external display detection.
-        When native detects external 4K, it asks KWin to move Rocket League to the largest external output without changing KDE primary.
+        3840 profiles are always 16:9 and skip display detection.
+        The launcher never changes KDE primary output or panel placement.
 
-      Legacy aliases:
+      Diagnostic/legacy aliases:
         native-competitive -> native
+        native-1920, native-2560, native-3840
         native-16x10-1920x1200, native-16x9-1920x1080 -> native-1920
         gamescope-16x10-1920x1200, gamescope-16x9-1920x1080 -> gamescope-1920
 
@@ -122,8 +119,6 @@ let
         game_height=1600
         game_refresh=180
         display_reason="no connected external 3840x2160 DRM display preferred mode found; using internal native fallback"
-        native_external_4k=0
-        kwin_placement="unload external Rocket League placement helper"
 
         for status_file in /sys/class/drm/card*-*/status; do
           [ -e "$status_file" ] || continue
@@ -146,102 +141,10 @@ let
             game_width=3840
             game_height=2160
             game_refresh=240
-            native_external_4k=1
-            kwin_placement="move Rocket League to largest external KWin output"
             display_reason="connected external 4K DRM display $connector_name has preferred mode $mode"
             return
           fi
         done
-      }
-
-      configure_kwin_native_placement() {
-        local plugin_name script_path
-
-        command -v qdbus >/dev/null 2>&1 || return
-
-        plugin_name="steam-profile-launcher-native-placement"
-        if [ "''${native_external_4k:-0}" -ne 1 ]; then
-          qdbus org.kde.KWin /Scripting unloadScript "$plugin_name" >/dev/null 2>&1 || true
-          return
-        fi
-
-        script_path="''${XDG_RUNTIME_DIR:-/tmp}/$plugin_name.js"
-        cat > "$script_path" <<'EOF'
-      function targetOutput() {
-          var best = null;
-          var bestArea = -1;
-
-          for (var i = 0; i < workspace.screens.length; i++) {
-              var output = workspace.screens[i];
-              var name = String(output.name || "");
-
-              if (name.indexOf("eDP") === 0 || name.indexOf("LVDS") === 0 || name.indexOf("DSI") === 0) {
-                  continue;
-              }
-
-              var geometry = output.geometry;
-              var width = Number(typeof geometry.width === "function" ? geometry.width() : geometry.width);
-              var height = Number(typeof geometry.height === "function" ? geometry.height() : geometry.height);
-              var area = width * height;
-              if (!best || area > bestArea) {
-                  best = output;
-                  bestArea = area;
-              }
-          }
-
-          return best;
-      }
-
-      function matchesRocketLeague(window) {
-          var text = [
-              window.resourceName,
-              window.resourceClass,
-              window.caption,
-              window.desktopFileName,
-          ].join(" ").toLowerCase();
-
-          return text.indexOf("rocketleague") !== -1 || text.indexOf("rocket league") !== -1;
-      }
-
-      function place(window) {
-          if (!window || !window.normalWindow || !matchesRocketLeague(window)) {
-              return;
-          }
-
-          var output = targetOutput();
-          if (!output) {
-              return;
-          }
-
-          workspace.sendClientToScreen(window, output);
-          if (window.fullScreenable) {
-              window.fullScreen = true;
-          }
-      }
-
-      function watch(window) {
-          place(window);
-          window.windowClassChanged.connect(function () {
-              place(window);
-          });
-          window.fullScreenChanged.connect(function () {
-              place(window);
-          });
-      }
-
-      workspace.windowAdded.connect(function (window) {
-          watch(window);
-      });
-
-      var windows = workspace.stackingOrder;
-      for (var i = 0; i < windows.length; i++) {
-          watch(windows[i]);
-      }
-      EOF
-
-        qdbus org.kde.KWin /Scripting unloadScript "$plugin_name" >/dev/null 2>&1 || true
-        qdbus org.kde.KWin /Scripting loadScript "$script_path" "$plugin_name" >/dev/null 2>&1 || return
-        qdbus org.kde.KWin /Scripting start >/dev/null 2>&1 || true
       }
 
       dry_run=0
@@ -259,8 +162,6 @@ let
       game_height=""
       game_refresh=""
       display_reason=""
-      native_external_4k=0
-      kwin_placement="none"
 
       case "$profile" in
         native|native-competitive)
@@ -346,17 +247,12 @@ let
         launch_command=(env -u LD_PRELOAD gamescope "''${gamescope_args[@]}" -- env "LD_PRELOAD=''${LD_PRELOAD-}" "$@")
       fi
 
-      if [ "$dry_run" -eq 0 ] && [ "$canonical_profile" = "native" ]; then
-        configure_kwin_native_placement
-      fi
-
       if [ "$dry_run" -eq 1 ]; then
         printf 'profile=%s\n' "$profile"
         printf 'canonical_profile=%s\n' "$canonical_profile"
         printf 'strategy=%s\n' "$strategy"
         printf 'aspect=%s\n' "$aspect"
         printf 'display_detection=%s\n' "$display_reason"
-        printf 'kwin_placement=%s\n' "$kwin_placement"
         printf 'resolution=%sx%s\n' "$game_width" "$game_height"
         if [ "$strategy" = "gamescope" ]; then
           printf 'gamescope_fps_limit=%s\n' "$game_refresh"
