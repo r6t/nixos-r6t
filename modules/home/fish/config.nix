@@ -95,7 +95,9 @@ wrapHome {
             echo "Error: run from a myrepos workspace root containing .mrconfig"
             return 2
           end
-          command mr --config .mrconfig -d . run git add -A
+          set -l cmd mr --config .mrconfig -d . run git add -A
+          echo command (string join " " -- (string escape -- $cmd))
+          command $cmd
         '';
       };
 
@@ -106,7 +108,9 @@ wrapHome {
             echo "Error: run from a myrepos workspace root containing .mrconfig"
             return 2
           end
-          command mr --config .mrconfig -d . brief
+          set -l cmd mr --config .mrconfig -d . brief
+          echo command (string join " " -- (string escape -- $cmd))
+          command $cmd
         '';
       };
 
@@ -117,7 +121,9 @@ wrapHome {
             echo "Error: run from a myrepos workspace root containing .mrconfig"
             return 2
           end
-          command mr --config .mrconfig -d . status
+          set -l cmd mr --config .mrconfig -d . status
+          echo command (string join " " -- (string escape -- $cmd))
+          command $cmd
         '';
       };
 
@@ -128,7 +134,9 @@ wrapHome {
             echo "Error: run from a myrepos workspace root containing .mrconfig"
             return 2
           end
-          command mr --config .mrconfig -d . run git commit $argv
+          set -l cmd mr --config .mrconfig -d . run git commit $argv
+          echo command (string join " " -- (string escape -- $cmd))
+          command $cmd
         '';
       };
 
@@ -139,7 +147,9 @@ wrapHome {
             echo "Error: run from a myrepos workspace root containing .mrconfig"
             return 2
           end
-          command mr --config .mrconfig -d . run git push
+          set -l cmd mr --config .mrconfig -d . run git push
+          echo command (string join " " -- (string escape -- $cmd))
+          command $cmd
         '';
       };
 
@@ -150,7 +160,9 @@ wrapHome {
             echo "Error: run from a myrepos workspace root containing .mrconfig"
             return 2
           end
-          command mr --config .mrconfig -d . run git pull $argv
+          set -l cmd mr --config .mrconfig -d . run git pull $argv
+          echo command (string join " " -- (string escape -- $cmd))
+          command $cmd
         '';
       };
 
@@ -259,13 +271,22 @@ wrapHome {
           set flake_path "${cfg.flakePath}"
           set -l update_inputs ${rebuildUpdateInputs}
           set current_hostname (hostname)
+          set -l update_cmd nix flake update --flake "$flake_path" $update_inputs
+          set -l rebuild_cmd sudo nixos-rebuild switch --flake "$flake_path#$current_hostname"
+          set -l rebuild_display (string join " " -- (string escape -- $rebuild_cmd))
+          if test (count $update_inputs) -gt 0
+            set -l update_display (string join " " -- (string escape -- $update_cmd))
+            echo "$update_display && $rebuild_display"
+          else
+            echo $rebuild_display
+          end
           echo "nixos-rebuild for: $current_hostname"
           echo "flake: $flake_path#$current_hostname"
           if test (count $update_inputs) -gt 0
             echo "updating flake inputs: $update_inputs"
-            nix flake update --flake "$flake_path" $update_inputs
+            $update_cmd
           end
-          sudo nixos-rebuild switch --flake "$flake_path#$current_hostname"
+          $rebuild_cmd
         '';
       };
     };
