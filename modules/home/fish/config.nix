@@ -132,7 +132,7 @@ wrapHome {
         '';
       };
 
-      mrp = {
+      mrpush = {
         description = "Push repos registered by this myrepos workspace.";
         body = ''
           if not test -f .mrconfig
@@ -140,6 +140,17 @@ wrapHome {
             return 2
           end
           command mr --config .mrconfig -d . run git push
+        '';
+      };
+
+      mrpull = {
+        description = "Pull repos registered by this myrepos workspace.";
+        body = ''
+          if not test -f .mrconfig
+            echo "Error: run from a myrepos workspace root containing .mrconfig"
+            return 2
+          end
+          command mr --config .mrconfig -d . run git pull $argv
         '';
       };
 
