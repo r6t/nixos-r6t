@@ -17,4 +17,4 @@ jobs:
           nix eval --json .#nixosConfigurations --apply builtins.attrNames
       - name: Run pre-commit hooks
         run: |
-          nix develop --command pre-commit run --all-files --show-diff-on-failure
+          nix build --print-build-logs .#checks.x86_64-linux.pre-commit-check

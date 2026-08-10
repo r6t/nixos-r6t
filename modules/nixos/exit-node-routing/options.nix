@@ -18,8 +18,8 @@
 
     lanCidr = lib.mkOption {
       type = lib.types.str;
-      default = "192.168.1.0/24";
-      description = "LAN CIDR allowed to route through the exit node.";
+      example = "192.168.6.0/24";
+      description = "LAN CIDR allowed to route through the exit node. Set explicitly to avoid permitting an unintended source range.";
     };
 
     lanInterface = lib.mkOption {
@@ -36,8 +36,8 @@
 
     defaultGatewayAddress = lib.mkOption {
       type = lib.types.str;
-      default = "192.168.1.1";
-      description = "Default gateway address on the LAN.";
+      example = "192.168.6.1";
+      description = "Default gateway address on the LAN. Set explicitly with lanCidr for the actual attached network.";
     };
 
     tailscaleInterface = lib.mkOption {
