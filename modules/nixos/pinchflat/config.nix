@@ -5,6 +5,7 @@ let
   stateDir = "/var/lib/pinchflat";
   extrasDir = "${stateDir}/extras";
   ytDlpConfigDir = "${extrasDir}/yt-dlp-configs";
+  mediaDirUnderState = cfg.mediaDir == stateDir || lib.hasPrefix "${stateDir}/" cfg.mediaDir;
 
   linkRuntimeFile =
     { source, target, description }:
@@ -43,8 +44,9 @@ in
       preStart = ''
         set -eu
 
-        mkdir -p ${lib.escapeShellArg extrasDir} ${lib.escapeShellArg ytDlpConfigDir}
+        mkdir -p ${lib.escapeShellArg extrasDir} ${lib.escapeShellArg ytDlpConfigDir} ${lib.optionalString mediaDirUnderState (lib.escapeShellArg cfg.mediaDir)}
         chmod 0750 ${lib.escapeShellArg stateDir} ${lib.escapeShellArg extrasDir} ${lib.escapeShellArg ytDlpConfigDir}
+        ${lib.optionalString mediaDirUnderState "chmod 0750 ${lib.escapeShellArg cfg.mediaDir}"}
 
         ${lib.optionalString (cfg.cookieFile != null) (linkRuntimeFile {
           source = cfg.cookieFile;
@@ -64,7 +66,7 @@ in
         PrivateTmp = true;
         ProtectHome = !(builtins.hasAttr "YT_DLP_COOKIES_FROM_BROWSER" cfg.extraConfig);
         ProtectSystem = "strict";
-        ReadWritePaths = [ stateDir cfg.mediaDir ];
+        ReadWritePaths = [ stateDir ] ++ lib.optional (!mediaDirUnderState) cfg.mediaDir;
         RestrictSUIDSGID = true;
         StateDirectoryMode = "0750";
       };
