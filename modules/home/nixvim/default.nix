@@ -5,10 +5,11 @@ let
   wrapHome = import ../../lib/mkPortableHomeConfig.nix { inherit isNixOS userConfig; };
   c = (import ../../lib/palette.nix).hex;
   llamaCfg = cfg.opencode-llamacpp;
+  opencodeConfigEnabled = cfg.enableHaMcp || llamaCfg.enable;
 
-  # Build the opencode.json provider config when enabled.
+  # Build the opencode.json provider/MCP config when selected below.
   # The local/remote LLM endpoint exposes a fully OpenAI-compatible /v1 API.
-  opencodeLocalConfig = lib.mkIf llamaCfg.enable {
+  opencodeLocalConfig = {
     ".config/opencode/opencode.json" = {
       text = builtins.toJSON (
         {
@@ -27,7 +28,7 @@ let
             };
           };
         }
-        // {
+        // lib.optionalAttrs llamaCfg.enable {
           provider = {
             llamacpp = {
               npm = "@ai-sdk/openai-compatible";
@@ -62,10 +63,11 @@ let
     };
   };
 
-  # Opencode oxocarbon theme + tui config
+  # Opencode oxocarbon theme + tui config. Keep this independent from the
+  # local llama-server provider config; opencode itself is installed by this module.
   # Theme file goes to ~/.config/opencode/themes/oxocarbon.json
   # tui.json goes to ~/.config/opencode/tui.json
-  opencodeThemeConfig = lib.mkIf llamaCfg.enable {
+  opencodeThemeConfig = {
     ".config/opencode/themes/oxocarbon.json" = {
       text = builtins.toJSON {
         "$schema" = "https://opencode.ai/theme.json";
@@ -905,8 +907,7 @@ in
     let
       hmConfig = lib.mkMerge [
         {
-          home.packages = nixvimPackages
-            ++ lib.optional llamaCfg.enable pkgs.opencode;
+          home.packages = nixvimPackages;
           home.file = lib.mkMerge (
             lib.optional (isNixOS && cfg.enableSopsSecrets)
               {
@@ -915,7 +916,8 @@ in
                   executable = true;
                 };
               }
-            ++ [ opencodeLocalConfig opencodeThemeConfig ]
+            ++ lib.optional opencodeConfigEnabled opencodeLocalConfig
+            ++ [ opencodeThemeConfig ]
           );
         }
         nixvimConfig
