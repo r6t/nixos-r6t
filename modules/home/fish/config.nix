@@ -160,7 +160,7 @@ wrapHome {
             echo "Error: run from a myrepos workspace root containing .mrconfig"
             return 2
           end
-          set -l cmd mr --config .mrconfig -d . run git pull $argv
+          set -l cmd mr --config .mrconfig -d . run git pull --ff-only $argv
           echo command (string join " " -- (string escape -- $cmd))
           set -l log_file (mktemp -t mrpull.XXXXXX)
           or return 1
@@ -202,12 +202,32 @@ wrapHome {
           end
 
           echo "Recovering nixos-r6t-private pull: restoring generated flake.lock mismatch and retrying."
-          command git -C "$private_repo" restore -- flake.lock
+          set -l restore_cmd git -C "$private_repo" restore -- flake.lock
+          echo command (string join " " -- (string escape -- $restore_cmd))
+          command $restore_cmd
           or return $pull_status
 
-          set -l retry_cmd git -C "$private_repo" pull $argv
+          set -l retry_cmd git -C "$private_repo" pull --ff-only $argv
           echo command (string join " " -- (string escape -- $retry_cmd))
           command $retry_cmd
+          set -l retry_status $status
+          if test $retry_status -ne 0
+            return $retry_status
+          end
+
+          echo command (string join " " -- (string escape -- $restore_cmd))
+          command $restore_cmd
+          or return 1
+
+          if type -q nix
+            set -l metadata_cmd nix flake metadata --refresh --no-write-lock-file "$private_repo"
+            echo command (string join " " -- (string escape -- $metadata_cmd))
+            command $metadata_cmd >/dev/null
+            set -l metadata_status $status
+            if test $metadata_status -ne 0
+              return $metadata_status
+            end
+          end
         '';
       };
 
