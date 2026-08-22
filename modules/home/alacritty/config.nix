@@ -17,10 +17,10 @@ wrapHome {
       };
       window = {
         # macOS handles decorations differently
-        decorations = if pkgs.stdenv.isDarwin then "buttonless" else "none";
+        decorations = if pkgs.stdenv.hostPlatform.isDarwin then "buttonless" else "none";
       };
       terminal.shell =
-        if pkgs.stdenv.isDarwin then {
+        if pkgs.stdenv.hostPlatform.isDarwin then {
           program = "${pkgs.zellij}/bin/zellij";
         } else {
           # Wrap in systemd scope so zellij server survives alacritty exit

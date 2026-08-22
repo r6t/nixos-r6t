@@ -18,7 +18,7 @@ wrapHome {
     ripgrep
     tree
     yq
-  ] ++ lib.optionals pkgs.stdenv.isLinux [
+  ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
     fishPlugins.fzf-fish
   ];
 
@@ -263,7 +263,7 @@ wrapHome {
           end
         '';
       };
-    } // lib.optionalAttrs pkgs.stdenv.isLinux {
+    } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
       # NixOS-specific rebuild function
       nrs = {
         description = "Run nixos-rebuild switch --flake for the current host.";
