@@ -162,7 +162,52 @@ wrapHome {
           end
           set -l cmd mr --config .mrconfig -d . run git pull $argv
           echo command (string join " " -- (string escape -- $cmd))
-          command $cmd
+          set -l log_file (mktemp -t mrpull.XXXXXX)
+          or return 1
+
+          command $cmd 2>&1 | tee $log_file
+          set -l statuses $pipestatus
+          set -l pull_status $statuses[1]
+
+          if test $pull_status -eq 0
+            command rm -f "$log_file"
+            return 0
+          end
+
+          set -l pull_output (string collect < $log_file)
+          command rm -f "$log_file"
+
+          set -l private_repo nixos-r6t-private
+          if not string match -q -- "*mr run: */$private_repo*error: Your local changes to the following files would be overwritten by merge:*flake.lock*Aborting*" $pull_output
+            return $pull_status
+          end
+
+          if not test -d "$private_repo/.git"
+            return $pull_status
+          end
+
+          set -l private_status (command git -C "$private_repo" status --short)
+          if test (count $private_status) -ne 1; or test "$private_status[1]" != " M flake.lock"
+            return $pull_status
+          end
+
+          set -l private_branch (command git -C "$private_repo" branch --show-current)
+          if test "$private_branch" != main
+            return $pull_status
+          end
+
+          set -l private_upstream (command git -C "$private_repo" rev-parse --abbrev-ref --symbolic-full-name "@{upstream}" 2>/dev/null)
+          if test "$private_upstream" != origin/main
+            return $pull_status
+          end
+
+          echo "Recovering nixos-r6t-private pull: restoring generated flake.lock mismatch and retrying."
+          command git -C "$private_repo" restore -- flake.lock
+          or return $pull_status
+
+          set -l retry_cmd git -C "$private_repo" pull $argv
+          echo command (string join " " -- (string escape -- $retry_cmd))
+          command $retry_cmd
         '';
       };
 
