@@ -235,16 +235,16 @@ wrapHome {
                 string replace -r '^([^/]+)/([^-]+)-(.+)$' '$1/$2-$3' | \
                 string replace -r '([^/])[^/-]*' '$1' | \
                 string replace -r '([^-])[^/-]*' '$1')
-              echo -n (set_color be95ff)" 🌱 "$short_branch
+              echo -n (set_color be95ff)"  "$short_branch
             else
-              echo -n (set_color be95ff)" 🌱 "$branch
+              echo -n (set_color be95ff)"  "$branch
             end
           end
           if test -n "$IN_NIX_SHELL"
             echo -n (set_color 82cfff)" ❄ "$DEVSHELL_NAME
           end
           if test -n "$VIRTUAL_ENV"
-            echo -n (set_color 42be65)" 🐍"
+            echo -n (set_color 42be65)" "
           end
           echo -n (set_color normal)" > "
         '';
@@ -315,7 +315,7 @@ wrapHome {
 
           if test -n "$aws_indicator"
             # Use oxocarbon yellow (palette 3) for background, black for text
-            echo -n (set_color 262626 --background ffe97b)" ☁ $aws_indicator "(set_color normal)
+            echo -n (set_color 262626 --background ffe97b)"  $aws_indicator "(set_color normal)
           end
         '';
       };
