@@ -178,6 +178,10 @@ wrapHome {
           command rm -f "$log_file"
 
           set -l private_repo nixos-r6t-private
+          if not string match -q -- "*mr run: finished (2 ok; 1 failed)*" $pull_output
+            return $pull_status
+          end
+
           if not string match -q -- "*mr run: */$private_repo*error: Your local changes to the following files would be overwritten by merge:*flake.lock*Aborting*" $pull_output
             return $pull_status
           end
@@ -214,20 +218,7 @@ wrapHome {
           if test $retry_status -ne 0
             return $retry_status
           end
-
-          echo command (string join " " -- (string escape -- $restore_cmd))
-          command $restore_cmd
-          or return 1
-
-          if type -q nix
-            set -l metadata_cmd nix flake metadata --refresh --no-write-lock-file "$private_repo"
-            echo command (string join " " -- (string escape -- $metadata_cmd))
-            command $metadata_cmd >/dev/null
-            set -l metadata_status $status
-            if test $metadata_status -ne 0
-              return $metadata_status
-            end
-          end
+          return 0
         '';
       };
 
