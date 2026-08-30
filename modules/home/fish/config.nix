@@ -178,7 +178,7 @@ wrapHome {
           command rm -f "$log_file"
 
           set -l private_repo nixos-r6t-private
-          if not string match -q -- "*mr run: finished (2 ok; 1 failed)*" $pull_output
+          if not string match -q -- "*mr run: finished (* ok; 1 failed)*" $pull_output
             return $pull_status
           end
 
