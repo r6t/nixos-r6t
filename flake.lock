@@ -123,11 +123,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1788123768,
-        "narHash": "sha256-8NSfnds0OaBTBoSmVyZafRkeZlDzyVa+Qr2Zi78Zw6Q=",
+        "lastModified": 1788131948,
+        "narHash": "sha256-2wy8qGP4qXVWoMP+LOSkANT6lEHYiZyhNx3IcEIzUBk=",
         "ref": "refs/heads/main",
-        "rev": "fd6a77c9fcba99e983b1a79565d2914a56077ae8",
-        "revCount": 5,
+        "rev": "09a2714309379c4c7fec38f0655a41930b83ad2f",
+        "revCount": 6,
         "type": "git",
         "url": "ssh://git@git.r6t.io:2222/r6t/letterscope.git"
       },
