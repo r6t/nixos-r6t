@@ -9,6 +9,7 @@ Keep public:
 - reusable NixOS/Home Manager modules
 - reusable profiles under `modules/profiles/`
 - generic packages, devshells, checks, and shared helpers
+- upstream and eventually-online flake dependencies
 
 Keep private:
 
@@ -32,6 +33,11 @@ nixos-rebuild switch --flake ~/git/nixos/nixos-r6t-private#(hostname)
 
 That updates the locked local `nixos-r6t` snapshot. Upstream pins still move only
 when `nixos-r6t/flake.lock` is updated separately.
+
+The private wrapper must not add a direct upstream input. `nixos-r6t` owns and
+re-exports those modules, packages, and integration files. Refresh upstream
+inputs in the public flake first, then refresh the private wrapper's
+`nixos-r6t` path input.
 
 Use public profiles from `inputs.nixos-r6t.modules.nixos.*`, then add private
 host files such as `./hosts/<host>/configuration.nix`.

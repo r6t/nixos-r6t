@@ -116,6 +116,26 @@
         "type": "github"
       }
     },
+    "letterscope": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1788055451,
+        "narHash": "sha256-68JsJSyHz0IpQeLZChCA4h6Q2/AE3BogmOULQJHpmpI=",
+        "ref": "refs/heads/main",
+        "rev": "98ce2160d7a03ee7f72ca8edacd7753bf1e304eb",
+        "revCount": 2,
+        "type": "git",
+        "url": "ssh://git@git.r6t.io:2222/r6t/letterscope.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@git.r6t.io:2222/r6t/letterscope.git"
+      }
+    },
     "nix-flatpak": {
       "locked": {
         "lastModified": 1783368811,
@@ -236,6 +256,7 @@
         "flake-parts": "flake-parts_2",
         "hardware": "hardware",
         "home-manager": "home-manager",
+        "letterscope": "letterscope",
         "nix-flatpak": "nix-flatpak",
         "nixpkgs": "nixpkgs",
         "nixvim": "nixvim",
