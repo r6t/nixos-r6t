@@ -9,13 +9,24 @@ let
     ps.pygobject3 # GLib.MainLoop via gi.repository.GLib
   ]);
 
-  # The SNI tray daemon script, installed as a runnable package.
-  llamaCppTrayScript = pkgs.writeTextFile {
-    name = "llama-cpp-tray";
-    text = builtins.readFile ./llama-cpp-tray.py;
+  # Generic SNI tray daemon used by llama.cpp and host-defined systemd units.
+  systemdServiceTrayScript = pkgs.writeTextFile {
+    name = "systemd-service-tray";
+    text = builtins.readFile ./systemd-service-tray.py;
     executable = true;
-    destination = "/bin/llama-cpp-tray";
+    destination = "/bin/systemd-service-tray";
   };
+
+  trayItems =
+    (lib.optionalAttrs cfg.llamaCppLauncher {
+      llama-cpp = {
+        unit = "llama-cpp.service";
+        scope = "system";
+        title = "LLaMA Server";
+        iconPrefix = "llama-cpp-tray";
+      };
+    })
+    // cfg.systemdServiceTrayItems;
 in
 {
   config = lib.mkMerge [
@@ -343,19 +354,12 @@ in
       };
     }
 
-    # SNI tray daemon: systemd user service, enabled per-host via llamaCppLauncher.
-    # Runs alongside the KDE session; registers with the StatusNotifierWatcher so
-    # the tray icon appears next to wifi/bluetooth/volume.
-    (lib.mkIf cfg.llamaCppLauncher {
+    # SNI tray daemons run alongside KDE and control authorized system units.
+    (lib.mkIf (trayItems != { }) {
       home-manager.users.${userConfig.username} = {
-        home.packages = [ llamaCppTrayScript ];
+        home.packages = [ systemdServiceTrayScript ];
 
-        # Custom robot SVG icons installed to the user's hicolor icon theme.
-        # Three variants carry the status dot baked in so KDE sees them directly:
-        #   inactive   — plain robot, KDE dims it (Status=Passive)
-        #   active     — robot + green dot  (oxocarbon green #42be65)
-        #   attention  — robot + pink dot   (oxocarbon lightpink #ff7eb6)
-        home.file = {
+        home.file = lib.mkIf cfg.llamaCppLauncher {
           ".local/share/icons/hicolor/scalable/apps/llama-cpp-tray.svg".source =
             ./llama-cpp-tray-inactive.svg;
           ".local/share/icons/hicolor/scalable/apps/llama-cpp-tray-active.svg".source =
@@ -364,26 +368,38 @@ in
             ./llama-cpp-tray-attention.svg;
         };
 
-        systemd.user.services.llama-cpp-tray = {
-          Unit = {
-            Description = "LLaMA-cpp system-tray SNI daemon";
-            # Start after the KDE session bus is up and the SNI watcher is registered.
-            After = [ "graphical-session.target" "plasma-plasmashell.service" ];
-            Requires = [ "graphical-session.target" ];
-            PartOf = [ "graphical-session.target" ];
-          };
-          Service = {
-            Type = "simple";
-            ExecStart = "${python}/bin/python3 ${llamaCppTrayScript}/bin/llama-cpp-tray";
-            Restart = "on-failure";
-            RestartSec = "3s";
-            # Give the session bus time to register the SNI watcher after login.
-            ExecStartPre = "${pkgs.coreutils}/bin/sleep 3";
-          };
-          Install = {
-            WantedBy = [ "graphical-session.target" ];
-          };
-        };
+        systemd.user.services = lib.mapAttrs'
+          (name: item:
+            lib.nameValuePair "${name}-tray" {
+              Unit = {
+                Description = "${item.title} system-tray SNI daemon";
+                After = [ "graphical-session.target" "plasma-plasmashell.service" ];
+                Requires = [ "graphical-session.target" ];
+                PartOf = [ "graphical-session.target" ];
+              };
+              Service = {
+                Type = "simple";
+                ExecStart = lib.escapeShellArgs [
+                  "${python}/bin/python3"
+                  "${systemdServiceTrayScript}/bin/systemd-service-tray"
+                  "--id"
+                  name
+                  "--unit"
+                  item.unit
+                  "--scope"
+                  item.scope
+                  "--title"
+                  item.title
+                  "--icon-prefix"
+                  item.iconPrefix
+                ];
+                Restart = "on-failure";
+                RestartSec = "3s";
+                ExecStartPre = "${pkgs.coreutils}/bin/sleep 3";
+              };
+              Install.WantedBy = [ "graphical-session.target" ];
+            })
+          trayItems;
       };
     })
   ];

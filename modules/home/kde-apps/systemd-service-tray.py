@@ -3,18 +3,9 @@
 # D-Bus method/signal names are PascalCase by protocol convention (SNI spec).
 # Unused signal handler args (iface, invalidated, job_id, x, y …) are fixed
 # by the dbus-python decorator signatures and cannot be renamed or removed.
-"""
-llama-cpp-tray — StatusNotifierItem (SNI) tray daemon for the llama-cpp systemd service.
+"""StatusNotifierItem tray control for a systemd system or user unit."""
 
-Registers as a KDE/freedesktop system-tray icon via the SNI D-Bus protocol.
-Left-click toggles the llama-cpp.service (start when inactive, stop when active).
-Icon and tooltip reflect live service state, updated by subscribing to systemd's
-PropertiesChanged signal on the system bus.
-
-Dependencies: python3, dbus-python, dbus-glib (GLib main loop for dbus-python).
-No GUI toolkit required — pure D-Bus, works on KDE Wayland natively.
-"""
-
+import argparse
 import os
 import signal
 import sys
@@ -27,21 +18,12 @@ from gi.repository import GLib  # pylint: disable=import-error
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-SERVICE_NAME = "llama-cpp.service"
-UNIT_PATH = "/org/freedesktop/systemd1/unit/llama_2dcpp_2eservice"
 SYSTEMD_DEST = "org.freedesktop.systemd1"
 SYSTEMD_PATH = "/org/freedesktop/systemd1"
 
 SNI_IFACE = "org.kde.StatusNotifierItem"
 SNW_DEST = "org.kde.StatusNotifierWatcher"
 SNW_PATH = "/StatusNotifierWatcher"
-
-# Icon names matching the SVGs installed to ~/.local/share/icons/hicolor/scalable/apps/.
-# Each variant has the status dot baked into the SVG so KDE shows it directly.
-# KDE additionally dims the icon when Status=Passive (stopped state).
-ICON_INACTIVE = "llama-cpp-tray"  # plain robot, no dot
-ICON_ACTIVE = "llama-cpp-tray-active"  # robot + green dot  (#42be65)
-ICON_ATTENTION = "llama-cpp-tray-attention"  # robot + lightpink dot (#ff7eb6)
 
 # ---------------------------------------------------------------------------
 # SNI D-Bus service object
@@ -82,34 +64,47 @@ SNI_INTROSPECT_XML = """
 """
 
 
-class LlamaTrayItem(dbus.service.Object):
-    def __init__(self, bus, path, system_bus):
+# pylint: disable-next=too-many-instance-attributes
+class SystemdTrayItem(dbus.service.Object):
+    # pylint: disable-next=too-many-arguments,too-many-positional-arguments
+    def __init__(self, bus, path, systemd_bus, item_id, unit_name, title, icon_prefix):
         super().__init__(bus, path)
         self._session_bus = bus
-        self._system_bus = system_bus
+        self._systemd_bus = systemd_bus
+        self._item_id = item_id
+        self._unit_name = unit_name
+        self._unit_path = None
+        self._title = title
+        self._icon_inactive = icon_prefix
+        self._icon_active = f"{icon_prefix}-active"
+        self._icon_attention = f"{icon_prefix}-attention"
         self._active_state = "unknown"
         self._refresh_state()
         self._subscribe_systemd()
+
+    def _log(self, message):
+        print(f"[{self._item_id}-tray] {message}", file=sys.stderr)
 
     # -----------------------------------------------------------------------
     # State helpers
     # -----------------------------------------------------------------------
 
     def _refresh_state(self):
-        """Read ActiveState from systemd over the system bus."""
+        """Read ActiveState from the selected systemd manager."""
         try:
-            manager = self._system_bus.get_object(SYSTEMD_DEST, SYSTEMD_PATH)
+            manager = self._systemd_bus.get_object(SYSTEMD_DEST, SYSTEMD_PATH)
             # LoadUnit ensures the unit object exists even when inactive
             unit_path = manager.LoadUnit(
-                SERVICE_NAME,
+                self._unit_name,
                 dbus_interface=f"{SYSTEMD_DEST}.Manager",
             )
-            unit = self._system_bus.get_object(SYSTEMD_DEST, str(unit_path))
+            self._unit_path = str(unit_path)
+            unit = self._systemd_bus.get_object(SYSTEMD_DEST, str(unit_path))
             props = dbus.Interface(unit, "org.freedesktop.DBus.Properties")
             state = str(props.Get(f"{SYSTEMD_DEST}.Unit", "ActiveState"))
             self._set_state(state)
         except dbus.DBusException as e:
-            print(f"[llama-cpp-tray] state refresh error: {e}", file=sys.stderr)
+            self._log(f"state refresh error: {e}")
             self._set_state("unknown")
 
     def _set_state(self, state):
@@ -137,36 +132,37 @@ class LlamaTrayItem(dbus.service.Object):
 
     def _tooltip_text(self):
         labels = {
-            "active": "LLaMA server running — click to stop",
-            "activating": "LLaMA server starting…",
-            "deactivating": "LLaMA server stopping…",
-            "inactive": "LLaMA server stopped — click to start",
-            "failed": "LLaMA server failed — click to restart",
-            "unknown": "LLaMA server state unknown",
+            "active": f"{self._title} running - click to stop",
+            "activating": f"{self._title} starting...",
+            "deactivating": f"{self._title} stopping...",
+            "inactive": f"{self._title} stopped - click to start",
+            "failed": f"{self._title} failed - click to restart",
+            "unknown": f"{self._title} state unknown",
         }
-        return labels.get(self._active_state, f"llama-cpp: {self._active_state}")
+        return labels.get(self._active_state, f"{self._title}: {self._active_state}")
 
     # -----------------------------------------------------------------------
     # Systemd signal subscription
     # -----------------------------------------------------------------------
 
     def _subscribe_systemd(self):
-        """Subscribe to PropertiesChanged on the unit object (system bus)."""
+        """Subscribe to PropertiesChanged on the selected systemd bus."""
         try:
-            manager = self._system_bus.get_object(SYSTEMD_DEST, SYSTEMD_PATH)
+            manager = self._systemd_bus.get_object(SYSTEMD_DEST, SYSTEMD_PATH)
             manager.Subscribe(dbus_interface=f"{SYSTEMD_DEST}.Manager")
         except dbus.DBusException:
             pass  # already subscribed or not needed
 
-        self._system_bus.add_signal_receiver(
-            handler_function=self._on_props_changed,
-            signal_name="PropertiesChanged",
-            dbus_interface="org.freedesktop.DBus.Properties",
-            bus_name=SYSTEMD_DEST,
-            path=UNIT_PATH,
-        )
+        if self._unit_path is not None:
+            self._systemd_bus.add_signal_receiver(
+                handler_function=self._on_props_changed,
+                signal_name="PropertiesChanged",
+                dbus_interface="org.freedesktop.DBus.Properties",
+                bus_name=SYSTEMD_DEST,
+                path=self._unit_path,
+            )
         # Also catch unit-not-yet-loaded case: listen for UnitNew/JobRemoved
-        self._system_bus.add_signal_receiver(
+        self._systemd_bus.add_signal_receiver(
             handler_function=self._on_job_removed,
             signal_name="JobRemoved",
             dbus_interface=f"{SYSTEMD_DEST}.Manager",
@@ -183,7 +179,7 @@ class LlamaTrayItem(dbus.service.Object):
     def _on_job_removed(
         self, job_id, job_path, unit_name, result
     ):  # pylint: disable=unused-argument
-        if unit_name == SERVICE_NAME:
+        if unit_name == self._unit_name:
             self._refresh_state()
 
     # -----------------------------------------------------------------------
@@ -192,14 +188,14 @@ class LlamaTrayItem(dbus.service.Object):
 
     def _toggle(self):
         try:
-            manager = self._system_bus.get_object(SYSTEMD_DEST, SYSTEMD_PATH)
+            manager = self._systemd_bus.get_object(SYSTEMD_DEST, SYSTEMD_PATH)
             iface = f"{SYSTEMD_DEST}.Manager"
             if self._active_state in ("active", "activating"):
-                manager.StopUnit(SERVICE_NAME, "replace", dbus_interface=iface)
+                manager.StopUnit(self._unit_name, "replace", dbus_interface=iface)
             else:
-                manager.StartUnit(SERVICE_NAME, "replace", dbus_interface=iface)
+                manager.StartUnit(self._unit_name, "replace", dbus_interface=iface)
         except dbus.DBusException as e:
-            print(f"[llama-cpp-tray] toggle error: {e}", file=sys.stderr)
+            self._log(f"toggle error: {e}")
 
     # -----------------------------------------------------------------------
     # org.kde.StatusNotifierItem properties (via GetAll / introspection)
@@ -216,23 +212,23 @@ class LlamaTrayItem(dbus.service.Object):
     )
     def GetAll(self, interface):  # pylint: disable=unused-argument
         if self._active_state == "active":
-            icon_name = ICON_ACTIVE
+            icon_name = self._icon_active
         elif self._active_state in ("activating", "deactivating"):
-            icon_name = ICON_ATTENTION
+            icon_name = self._icon_attention
         else:
-            icon_name = ICON_INACTIVE
+            icon_name = self._icon_inactive
         return {
-            "Id": dbus.String("llama-cpp-tray"),
+            "Id": dbus.String(self._item_id),
             "Category": dbus.String("ApplicationStatus"),
             "Status": dbus.String(self._sni_status()),
-            "Title": dbus.String("LLaMA Server"),
+            "Title": dbus.String(self._title),
             "IconName": dbus.String(icon_name),
-            "AttentionIconName": dbus.String(ICON_ATTENTION),
+            "AttentionIconName": dbus.String(self._icon_attention),
             "ToolTip": dbus.Struct(
                 (
                     dbus.String(""),  # icon name for tooltip (unused)
                     dbus.Array([], signature="(iiay)"),  # icon pixmap
-                    dbus.String("LLaMA Server"),  # title
+                    dbus.String(self._title),
                     dbus.String(self._tooltip_text()),  # body
                 ),
                 signature="(sa(iiay)ss)",
@@ -284,10 +280,18 @@ class LlamaTrayItem(dbus.service.Object):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--id", required=True)
+    parser.add_argument("--unit", required=True)
+    parser.add_argument("--scope", choices=("system", "user"), default="system")
+    parser.add_argument("--title", required=True)
+    parser.add_argument("--icon-prefix", required=True)
+    args = parser.parse_args()
+
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
 
     session_bus = dbus.SessionBus()
-    system_bus = dbus.SystemBus()
+    systemd_bus = session_bus if args.scope == "user" else dbus.SystemBus()
 
     # Claim a unique well-known name on the session bus.
     # SNI spec: bus name must be org.kde.StatusNotifierItem-<pid>-<n>
@@ -300,7 +304,15 @@ def main():
     # Store in a list so pylint doesn't flag them as unused variables.
     _keep_alive = [
         dbus.service.BusName(bus_name_str, bus=session_bus),
-        LlamaTrayItem(session_bus, item_path, system_bus),
+        SystemdTrayItem(
+            session_bus,
+            item_path,
+            systemd_bus,
+            args.id,
+            args.unit,
+            args.title,
+            args.icon_prefix,
+        ),
     ]
 
     # Register with the StatusNotifierWatcher
@@ -311,14 +323,14 @@ def main():
             dbus_interface="org.kde.StatusNotifierWatcher",
         )
     except dbus.DBusException as e:
-        print(f"[llama-cpp-tray] could not register with watcher: {e}", file=sys.stderr)
+        print(f"[{args.id}-tray] could not register with watcher: {e}", file=sys.stderr)
         sys.exit(1)
 
     loop = GLib.MainLoop()
     signal.signal(signal.SIGTERM, lambda *_: loop.quit())
     signal.signal(signal.SIGINT, lambda *_: loop.quit())
 
-    print(f"[llama-cpp-tray] registered as {bus_name_str}", flush=True)
+    print(f"[{args.id}-tray] registered as {bus_name_str}", flush=True)
     loop.run()
 
 

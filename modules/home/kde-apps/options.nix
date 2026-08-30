@@ -26,5 +26,37 @@
       toggles the service; icon and tooltip reflect live service state.
       Requires the llama-cpp host config (polkit rule for wheel group).
     '';
+    systemdServiceTrayItems = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        options = {
+          unit = lib.mkOption {
+            type = lib.types.str;
+            description = "Systemd unit toggled by this tray item.";
+          };
+          scope = lib.mkOption {
+            type = lib.types.enum [ "system" "user" ];
+            default = "system";
+            description = "Systemd manager that owns the unit.";
+          };
+          title = lib.mkOption {
+            type = lib.types.str;
+            description = "Human-readable tray title and tooltip label.";
+          };
+          iconPrefix = lib.mkOption {
+            type = lib.types.str;
+            description = ''
+              Freedesktop icon prefix. The inactive icon uses this name; active
+              and transition icons append -active and -attention.
+            '';
+          };
+        };
+      });
+      default = { };
+      description = ''
+        StatusNotifierItem tray controls for systemd system or user units. The
+        calling host must install the named icons. System-scope items also need
+        authorization for the desktop user to manage the unit through polkit.
+      '';
+    };
   };
 }
