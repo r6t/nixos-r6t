@@ -34,6 +34,20 @@ nixos-rebuild switch --flake ~/git/nixos/nixos-r6t-private#(hostname)
 That updates the locked local `nixos-r6t` snapshot. Upstream pins still move only
 when `nixos-r6t/flake.lock` is updated separately.
 
+Author and commit lock updates in dependency order:
+
+1. Update, commit, and push the public flake and its lock.
+2. Pull that public commit into the workspace containing the private wrapper.
+3. Update only the private wrapper's `nixos-r6t` input, then commit and push its
+   lock.
+4. On deployment checkouts, run `mrpull` to receive both commits; do not run a
+   second local `nix flake update`.
+
+If a deployment checkout already regenerated either wrapper's `flake.lock`,
+`mrpull` can recover the pull only when that unstaged lock is the repository's
+sole change on `main` tracking `origin/main`. Other changes and pull failures are
+left untouched for manual review.
+
 The private wrapper must not add a direct upstream input. `nixos-r6t` owns and
 re-exports those modules, packages, and integration files. Refresh upstream
 inputs in the public flake first, then refresh the private wrapper's

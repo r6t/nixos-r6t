@@ -154,7 +154,7 @@ wrapHome {
       };
 
       mrpull = {
-        description = "Pull repos registered by this myrepos workspace.";
+        description = "Pull repos and recover generated public/private flake lock conflicts.";
         body = ''
           if not test -f .mrconfig
             echo "Error: run from a myrepos workspace root containing .mrconfig"
@@ -162,63 +162,66 @@ wrapHome {
           end
           set -l cmd mr --config .mrconfig -d . run git pull --ff-only $argv
           echo command (string join " " -- (string escape -- $cmd))
-          set -l log_file (mktemp -t mrpull.XXXXXX)
-          or return 1
-
-          command $cmd 2>&1 | tee $log_file
-          set -l statuses $pipestatus
-          set -l pull_status $statuses[1]
+          command $cmd
+          set -l pull_status $status
 
           if test $pull_status -eq 0
-            command rm -f "$log_file"
             return 0
           end
 
-          set -l pull_output (string collect < $log_file)
-          command rm -f "$log_file"
+          set -l recovered 0
+          for repo in nixos-r6t nixos-r6t-private
+            if not test -d "$repo/.git"
+              continue
+            end
 
-          set -l private_repo nixos-r6t-private
-          if not string match -q -- "*mr run: finished (* ok; 1 failed)*" $pull_output
+            set -l repo_status (command git -C "$repo" status --short)
+            if test (count $repo_status) -ne 1; or test "$repo_status[1]" != " M flake.lock"
+              continue
+            end
+
+            set -l repo_branch (command git -C "$repo" branch --show-current)
+            if test "$repo_branch" != main
+              continue
+            end
+
+            set -l repo_upstream (command git -C "$repo" rev-parse --abbrev-ref --symbolic-full-name "@{upstream}" 2>/dev/null)
+            if test "$repo_upstream" != origin/main
+              continue
+            end
+
+            set -l probe_cmd git -C "$repo" pull --ff-only $argv
+            set -l probe_output (command $probe_cmd 2>&1)
+            set -l probe_status $status
+            if test $probe_status -eq 0
+              continue
+            end
+
+            if not string match -q -- "*error: Your local changes to the following files would be overwritten by merge:*" $probe_output
+              continue
+            end
+            if not string match -q -- "*flake.lock*" $probe_output
+              continue
+            end
+            if not string match -q -- "*Aborting*" $probe_output
+              continue
+            end
+
+            echo "Recovering $repo pull: restoring generated flake.lock mismatch."
+            set -l restore_cmd git -C "$repo" restore -- flake.lock
+            echo command (string join " " -- (string escape -- $restore_cmd))
+            command $restore_cmd
+            or return $pull_status
+            set recovered 1
+          end
+
+          if test $recovered -eq 0
             return $pull_status
           end
 
-          if not string match -q -- "*mr run: */$private_repo*error: Your local changes to the following files would be overwritten by merge:*flake.lock*Aborting*" $pull_output
-            return $pull_status
-          end
-
-          if not test -d "$private_repo/.git"
-            return $pull_status
-          end
-
-          set -l private_status (command git -C "$private_repo" status --short)
-          if test (count $private_status) -ne 1; or test "$private_status[1]" != " M flake.lock"
-            return $pull_status
-          end
-
-          set -l private_branch (command git -C "$private_repo" branch --show-current)
-          if test "$private_branch" != main
-            return $pull_status
-          end
-
-          set -l private_upstream (command git -C "$private_repo" rev-parse --abbrev-ref --symbolic-full-name "@{upstream}" 2>/dev/null)
-          if test "$private_upstream" != origin/main
-            return $pull_status
-          end
-
-          echo "Recovering nixos-r6t-private pull: restoring generated flake.lock mismatch and retrying."
-          set -l restore_cmd git -C "$private_repo" restore -- flake.lock
-          echo command (string join " " -- (string escape -- $restore_cmd))
-          command $restore_cmd
-          or return $pull_status
-
-          set -l retry_cmd git -C "$private_repo" pull --ff-only $argv
-          echo command (string join " " -- (string escape -- $retry_cmd))
-          command $retry_cmd
-          set -l retry_status $status
-          if test $retry_status -ne 0
-            return $retry_status
-          end
-          return 0
+          echo "Retrying workspace pull after flake.lock recovery."
+          echo command (string join " " -- (string escape -- $cmd))
+          command $cmd
         '';
       };
 
