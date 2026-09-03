@@ -30,8 +30,8 @@
 
     guiAddress = lib.mkOption {
       type = lib.types.str;
-      default = "127.0.0.1:8384";
-      description = "Syncthing GUI listen address.";
+      default = "0.0.0.0:8384";
+      description = "Syncthing GUI listen address; access is restricted by the host firewall.";
     };
 
     guiUser = lib.mkOption {

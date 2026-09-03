@@ -14,6 +14,15 @@ lib.mkMerge [
       settings.gui = lib.optionalAttrs (cfg.guiUser != null) { user = cfg.guiUser; }
         // lib.optionalAttrs (cfg.guiPasswordHash != null) { password = cfg.guiPasswordHash; };
     };
+
+    systemd.services.syncthing = {
+      requires = [ "tailscaled.service" ];
+      after = [ "tailscaled.service" ];
+      partOf = [ "tailscaled.service" ];
+      preStart = ''
+        ${config.services.tailscale.package}/bin/tailscale wait --timeout=60s
+      '';
+    };
   }
   (lib.mkIf (cfg.sopsSecretNames != [ ]) {
     sops.secrets = lib.genAttrs cfg.sopsSecretNames (_: lib.mkIf config.mine.sops.available {
