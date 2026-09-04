@@ -14,6 +14,15 @@
       '';
     };
 
+    profileSource = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = ''
+        Nix source directory corresponding to profileDir. Its content is used
+        to restart profile synchronization when the declarative profiles change.
+      '';
+    };
+
     pruneRetiredProfiles = lib.mkOption {
       type = lib.types.bool;
       default = true;

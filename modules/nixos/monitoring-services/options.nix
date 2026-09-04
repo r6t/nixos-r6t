@@ -2,7 +2,7 @@
 
 {
   options.mine.monitoring-services = {
-    enable = lib.mkEnableOption "enable monitoring stack (alloy, grafana, loki, prometheus)";
+    enable = lib.mkEnableOption "enable monitoring stack (Grafana, Loki, and Prometheus)";
 
     dataDir = lib.mkOption {
       type = lib.types.path;
@@ -48,14 +48,6 @@
           description = "OIDC user info API URL";
           example = "https://pid.example.com/api/oidc/userinfo";
         };
-      };
-    };
-
-    alloy = {
-      httpListenAddr = lib.mkOption {
-        type = lib.types.str;
-        default = "0.0.0.0:12346";
-        description = "HTTP listen address for Alloy";
       };
     };
 

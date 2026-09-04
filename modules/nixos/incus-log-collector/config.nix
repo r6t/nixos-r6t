@@ -51,6 +51,11 @@ let
       # Start forwarders for new containers
       while IFS= read -r name; do
         [ -z "$name" ] && continue
+        if ${pkgs.coreutils}/bin/timeout 5s \
+          $INCUS exec "$name" -- systemctl is-active --quiet systemd-journal-upload.service 2>/dev/null; then
+          stop_forwarder "$name"
+          continue
+        fi
         if [ -z "''${PIDS[$name]+x}" ]; then
           start_forwarder "$name"
         else

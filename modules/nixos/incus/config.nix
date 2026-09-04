@@ -3,18 +3,6 @@
 let
   cfg = config.mine.incus;
 
-  # Store copy used only as a systemd restart trigger. The sync script
-  # intentionally reads cfg.profileDir at runtime so applied profiles match the
-  # operational checkout path also referenced by cloud-init seed disk devices.
-  profileTriggerStore =
-    if cfg.profileDir != null
-    then
-      pkgs.runCommand "incus-profiles" { } ''
-        mkdir -p $out
-        cp ${cfg.profileDir}/*.yaml $out/ 2>/dev/null || true
-      ''
-    else null;
-
   profileSyncScript = pkgs.writeShellScript "incus-profile-sync" ''
     set -euo pipefail
 
@@ -87,6 +75,13 @@ let
   '';
 in
 {
+  assertions = [
+    {
+      assertion = cfg.profileDir == null || cfg.profileSource != null;
+      message = "mine.incus.profileSource must be set when mine.incus.profileDir is set";
+    }
+  ];
+
   virtualisation.incus = {
     enable = true;
     agent.enable = false;
@@ -103,9 +98,9 @@ in
     after = [ "incus.service" "incus.socket" "incus-preseed.service" ];
     wants = [ "incus.service" "incus.socket" ];
     wantedBy = [ "multi-user.target" ];
-    # Trigger rerun whenever YAML content changes in the store snapshot; the
-    # script still applies the current checkout content from cfg.profileDir.
-    restartTriggers = [ profileTriggerStore ];
+    # Hash the declarative source while applying the matching operational
+    # checkout, whose paths are also referenced by Incus disk devices.
+    restartTriggers = lib.optional (cfg.profileSource != null) cfg.profileSource;
     serviceConfig = {
       Type = "oneshot";
       # Wait up to 30s for incus daemon to become ready before syncing profiles

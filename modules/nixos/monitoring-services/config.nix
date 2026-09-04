@@ -2,7 +2,6 @@
 
 let
   cfg = config.mine.monitoring-services;
-  alloyConfigFile = ./alloy/config.alloy;
   grafanaDashboardsDir = ./grafana/dashboards;
   addressLabelRelabelConfigs = lib.mapAttrsToList
     (address: label: {
@@ -22,22 +21,9 @@ let
     cfg.prometheus.addressLabelMap;
 in
 {
-  environment = {
-    etc."alloy/config.alloy" = {
-      text = builtins.readFile alloyConfigFile;
-    };
-    systemPackages = [ pkgs.loki ];
-  };
+  environment.systemPackages = [ pkgs.loki ];
 
   services = {
-    alloy = {
-      enable = true;
-      extraFlags = [
-        "--server.http.listen-addr=${cfg.alloy.httpListenAddr}"
-        "--disable-reporting"
-      ];
-    };
-
     grafana = {
       enable = true;
       dataDir = "${cfg.dataDir}/grafana";
@@ -164,6 +150,8 @@ in
         compactor = {
           working_directory = "${cfg.dataDir}/loki/compactor";
           compaction_interval = "15m";
+          delete_request_store = "filesystem";
+          retention_enabled = true;
         };
       };
     };
@@ -272,14 +260,6 @@ in
         };
       in
       {
-        alloy = mountDependency // {
-          serviceConfig = {
-            User = "root";
-            Group = "root";
-            DynamicUser = lib.mkForce false;
-          };
-        };
-
         grafana = mountDependency // {
           serviceConfig.StateDirectory = lib.mkForce "monitoring/grafana";
         };

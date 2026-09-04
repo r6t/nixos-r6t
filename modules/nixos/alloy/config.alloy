@@ -15,72 +15,32 @@ loki.relabel "journal" {
     target_label  = "transport"
   }
   rule {
-    source_labels = ["__journal__priority"]
+    source_labels = ["__journal_priority"]
     regex         = "(?P<level>\\d+)"
     replacement   = "${level}"
     target_label  = "severity"
     action        = "replace"
   }
+  rule {
+    source_labels = ["__journal__machine_id"]
+    target_label  = "machine_id"
+  }
 }
 
 loki.source.journal "host" {
-  forward_to = [loki.write.grafana_loki.receiver]
+  forward_to    = [loki.write.grafana_loki.receiver]
   relabel_rules = loki.relabel.journal.rules
-}
-
-// Incus container journal logs (collected by incus-log-collector)
-local.file_match "incus_journals" {
-  path_targets = [{
-    __path__ = "/var/log/incus-journals/*.json",
-  }]
-}
-
-loki.source.file "incus_containers" {
-  targets    = local.file_match.incus_journals.targets
-  forward_to = [loki.process.incus_json.receiver]
-}
-
-loki.process "incus_json" {
-  forward_to = [loki.write.grafana_loki.receiver]
-
-  // Parse the JSON journal output to extract labels
-  stage.json {
-    expressions = {
-      host      = "_HOSTNAME",
-      unit      = "_SYSTEMD_UNIT",
-      transport = "_TRANSPORT",
-      priority  = "PRIORITY",
-      message   = "MESSAGE",
-    }
-  }
-
-  stage.labels {
-    values = {
-      host      = "host",
-      unit      = "unit",
-      transport = "transport",
-    }
-  }
-
-  stage.label_drop {
-    values = ["filename"]
-  }
-
-  stage.output {
-    source = "message"
-  }
-
-  // Tag as container source
-  stage.static_labels {
-    values = {
-      source = "incus",
-    }
-  }
+  labels        = { source = "journal" }
 }
 
 loki.write "grafana_loki" {
   endpoint {
-    url = "@@LOKI_URL@@"
+    url                 = "@@LOKI_URL@@"
+    max_backoff_period  = "5m"
+    max_backoff_retries = 0
+    min_backoff_period  = "500ms"
+    remote_timeout      = "10s"
+    retry_on_http_429   = true
     tls_config {
       insecure_skip_verify = @@LOKI_TLS_INSECURE@@
     }
