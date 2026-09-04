@@ -53,6 +53,7 @@ let
           unit      = "_SYSTEMD_UNIT",
           transport = "_TRANSPORT",
           severity  = "PRIORITY",
+          container = "CONTAINER_NAME",
           message   = "MESSAGE",
         }
       }
@@ -63,6 +64,7 @@ let
           unit      = "unit",
           transport = "transport",
           severity  = "severity",
+          container = "container",
         }
       }
 

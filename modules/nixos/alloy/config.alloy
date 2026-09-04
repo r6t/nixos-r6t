@@ -25,6 +25,10 @@ loki.relabel "journal" {
     source_labels = ["__journal__machine_id"]
     target_label  = "machine_id"
   }
+  rule {
+    source_labels = ["__journal_container_name"]
+    target_label  = "container"
+  }
 }
 
 loki.source.journal "host" {
