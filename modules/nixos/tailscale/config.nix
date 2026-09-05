@@ -12,9 +12,14 @@
       extraDaemonFlags = lib.optionals config.mine.tailscale.ephemeral [ "--state=mem:" ];
     };
 
-    # Forward MagicDNS FQDNs to Tailscale without baking a tailnet name into the flake.
+    # Keep mesh consumers on provider-neutral short names while Tailscale is the
+    # active DNS adapter. A future mesh module can provide the same interface.
     services.dnsmasq.settings = lib.mkIf config.boot.isContainer {
-      server = [ "/ts.net/100.100.100.100" ];
+      domain-needed = lib.mkForce false;
+      server = [
+        "/ts.net/100.100.100.100"
+        "//100.100.100.100"
+      ];
     };
 
     systemd.services = {
