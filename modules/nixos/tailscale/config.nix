@@ -57,17 +57,18 @@
       # All containers benefit from syncing their Tailscale name from the cloud-init seed,
       # preventing naming collisions (like -1 suffixes) and ensuring consistency.
       tailscale-set-hostname = lib.mkIf config.boot.isContainer {
-        description = "Set Tailscale hostname from cloud-init seed";
+        description = "Set system and Tailscale hostname from cloud-init seed";
         after = [ "tailscale-autoconnect.service" "tailscaled.service" "cloud-final.service" ];
         wants = [ "tailscale-autoconnect.service" ];
         wantedBy = [ "multi-user.target" ];
-        path = [ config.services.tailscale.package ];
+        path = [ config.services.tailscale.package pkgs.hostname ];
         script = ''
           SEED="/var/lib/cloud/seed/nocloud/meta-data"
           if [ -f "$SEED" ]; then
             NAME=$(${pkgs.gnugrep}/bin/grep '^local-hostname:' "$SEED" | ${pkgs.coreutils}/bin/cut -d' ' -f2)
             if [ -n "$NAME" ]; then
-              echo "Setting tailscale hostname to $NAME"
+              echo "Setting system and Tailscale hostname to $NAME"
+              hostname "$NAME"
               tailscale set --hostname="$NAME"
               exit 0
             fi

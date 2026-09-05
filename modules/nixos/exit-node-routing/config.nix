@@ -93,21 +93,23 @@ lib.mkMerge [
     systemd.services = {
       tailscale-tailnet-routes = {
         description = "Keep tailnet routes on tailscale0";
-        after = [ "tailscaled.service" ];
-        wants = [ "tailscaled.service" ];
+        after = [ "tailscale-autoconnect.service" "tailscaled.service" ];
+        wants = [ "tailscale-autoconnect.service" "tailscaled.service" ];
         wantedBy = [ "multi-user.target" ];
         path = [ pkgs.iproute2 pkgs.coreutils ];
         script = ''
           for _ in $(seq 1 30); do
             if ip link show ${cfg.tailscaleInterface} >/dev/null 2>&1; then
-              ip route replace ${cfg.tailnetIpv4Cidr} dev ${cfg.tailscaleInterface}
-              ${lib.optionalString (cfg.tailnetIpv6Cidr != null) "ip -6 route replace ${cfg.tailnetIpv6Cidr} dev ${cfg.tailscaleInterface}"}
-              exit 0
+              if ip route replace ${cfg.tailnetIpv4Cidr} dev ${cfg.tailscaleInterface} \
+                && ${if cfg.tailnetIpv6Cidr == null then "true" else "ip -6 route replace ${cfg.tailnetIpv6Cidr} dev ${cfg.tailscaleInterface}"}; then
+                exit 0
+              fi
             fi
             sleep 1
           done
 
-          echo "${cfg.tailscaleInterface} not present; skipping tailnet route pinning"
+          echo "${cfg.tailscaleInterface} did not become usable" >&2
+          exit 1
         '';
         serviceConfig = {
           Type = "oneshot";

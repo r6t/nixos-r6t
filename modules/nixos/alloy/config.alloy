@@ -40,6 +40,7 @@ loki.source.journal "host" {
 loki.write "grafana_loki" {
   endpoint {
     url                 = "@@LOKI_URL@@"
+    @@LOKI_BEARER_TOKEN@@
     max_backoff_period  = "5m"
     max_backoff_retries = 0
     min_backoff_period  = "500ms"

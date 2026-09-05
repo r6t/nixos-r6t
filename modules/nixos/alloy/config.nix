@@ -2,6 +2,9 @@
 
 let
   cfg = config.mine.alloy;
+  lokiBearerToken = lib.optionalString (cfg.lokiBearerTokenFile != null) ''
+    bearer_token_file = "/run/credentials/alloy.service/loki-bearer-token"
+  '';
   remoteJournalBlock = lib.optionalString (cfg.remoteJournalPath != null) ''
     // Journals received by systemd-journal-remote are deliberately separate
     // from this host's local journal.
@@ -103,8 +106,8 @@ let
   '';
 
   alloyConfig = builtins.replaceStrings
-    [ "@@LOKI_URL@@" "@@LOKI_TLS_INSECURE@@" ]
-    [ cfg.lokiUrl (lib.boolToString cfg.lokiInsecureTls) ]
+    [ "@@LOKI_URL@@" "@@LOKI_BEARER_TOKEN@@" "@@LOKI_TLS_INSECURE@@" ]
+    [ cfg.lokiUrl lokiBearerToken (lib.boolToString cfg.lokiInsecureTls) ]
     (builtins.readFile ./config.alloy)
   + remoteJournalBlock
   + incusApiBlock
@@ -132,6 +135,9 @@ in
       })
       (lib.mkIf (cfg.remoteJournalPath != null) {
         SupplementaryGroups = [ "systemd-journal-remote" ];
+      })
+      (lib.mkIf (cfg.lokiBearerTokenFile != null) {
+        LoadCredential = [ "loki-bearer-token:${cfg.lokiBearerTokenFile}" ];
       })
     ];
   };

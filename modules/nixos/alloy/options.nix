@@ -17,6 +17,12 @@
       description = "Skip TLS certificate verification for Loki. Use when pushing to an IP address where the cert won't match.";
     };
 
+    lokiBearerTokenFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional source file for a Loki bearer token loaded through a systemd credential.";
+    };
+
     httpListenAddr = lib.mkOption {
       type = lib.types.str;
       default = "0.0.0.0:12346";
