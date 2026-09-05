@@ -36,13 +36,6 @@
       example = "/var/log/journal/remote";
     };
 
-    legacyIncusJournalPath = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = null;
-      description = "Optional legacy incus-log-collector JSON glob for relay migrations.";
-      example = "/var/log/incus-journals/*.json";
-    };
-
     incusApi = {
       enable = lib.mkEnableOption "a loopback Loki push receiver for Incus daemon events";
 

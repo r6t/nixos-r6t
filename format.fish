@@ -89,6 +89,13 @@ end
 
 # Format Nix files
 set nix_files (git ls-files --cached --others --exclude-standard '*.nix')
+set existing_nix_files
+for file in $nix_files
+    if test -e $file
+        set -a existing_nix_files $file
+    end
+end
+set nix_files $existing_nix_files
 if test (count $nix_files) -gt 0
     nixpkgs-fmt $nix_files
     or set failed 1

@@ -33,57 +33,6 @@ let
       use_incoming_timestamp = true
     }
   '';
-  legacyIncusJournalBlock = lib.optionalString (cfg.legacyIncusJournalPath != null) ''
-    // Transitional input for guests whose current image predates the native
-    // journal uploader. The collector skips guests once their uploader is active.
-    local.file_match "incus_journals" {
-      path_targets = [{
-        __path__ = ${builtins.toJSON cfg.legacyIncusJournalPath},
-      }]
-    }
-
-    loki.source.file "incus_containers" {
-      targets    = local.file_match.incus_journals.targets
-      forward_to = [loki.process.incus_json.receiver]
-    }
-
-    loki.process "incus_json" {
-      forward_to = [loki.write.grafana_loki.receiver]
-
-      stage.json {
-        expressions = {
-          host      = "_HOSTNAME",
-          unit      = "_SYSTEMD_UNIT",
-          transport = "_TRANSPORT",
-          severity  = "PRIORITY",
-          container = "CONTAINER_NAME",
-          message   = "MESSAGE",
-        }
-      }
-
-      stage.labels {
-        values = {
-          host      = "host",
-          unit      = "unit",
-          transport = "transport",
-          severity  = "severity",
-          container = "container",
-        }
-      }
-
-      stage.label_drop {
-        values = ["filename"]
-      }
-
-      stage.output {
-        source = "message"
-      }
-
-      stage.static_labels {
-        values = { source = "incus" }
-      }
-    }
-  '';
   syslogBlock = ''
     // Syslog from network devices.
     loki.source.syslog "network_devices" {
@@ -111,7 +60,6 @@ let
     (builtins.readFile ./config.alloy)
   + remoteJournalBlock
   + incusApiBlock
-  + legacyIncusJournalBlock
   + (lib.optionalString cfg.syslogListen syslogBlock);
 in
 {
