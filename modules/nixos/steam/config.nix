@@ -13,6 +13,10 @@ let
     text = ''
       set -euo pipefail
 
+      ${lib.optionalString (cfg.profileLauncher.driPrime != null) ''
+        export DRI_PRIME=${lib.escapeShellArg cfg.profileLauncher.driPrime}
+      ''}
+
       usage() {
         cat <<'EOF'
       Usage: steam-profile-launcher [--dry-run] <profile> -- <steam command...>
@@ -106,13 +110,14 @@ let
           -S fit
           --mangoapp
         )
-        launch_command=(env -u LD_PRELOAD gamescope "''${gamescope_args[@]}" -- env "LD_PRELOAD=''${LD_PRELOAD-}" "$@" -windowed "-ResX=$game_width" "-ResY=$game_height")
+        launch_command=(env -u LD_PRELOAD gamescope "''${gamescope_args[@]}" -- env "LD_PRELOAD=''${LD_PRELOAD-}" gamemoderun "$@" -windowed "-ResX=$game_width" "-ResY=$game_height")
       fi
 
       if [ "$dry_run" -eq 1 ]; then
         printf 'profile=%s\n' "$profile"
         printf 'canonical_profile=%s\n' "$canonical_profile"
         printf 'strategy=%s\n' "$strategy"
+        printf 'DRI_PRIME=%s\n' "''${DRI_PRIME-<unset>}"
         if [ "$strategy" = "gamescope" ]; then
           printf 'resolution=%sx%s\n' "$game_width" "$game_height"
           printf 'gamescope_fps_limit=%s\n' "$game_refresh"
@@ -137,6 +142,7 @@ in
 
     # Enable Gamemode (System-level optimization)
     programs.gamemode.enable = true;
+    users.users.${userConfig.username}.extraGroups = [ "gamemode" ];
 
     programs.steam = {
       enable = true;
