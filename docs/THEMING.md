@@ -48,9 +48,9 @@ is injected as a raw KDL string via `programs.zellij.extraConfig`. Key design de
 
 ### OpenCode — `modules/home/nixvim/default.nix`
 
-The opencode TUI theme is written to `~/.config/opencode/themes/oxocarbon.json` via `home.file` in
-the nixvim module (co-located there because that module installs opencode). The `tui.json` is also
-managed to point to the oxocarbon theme whenever the nixvim home module is enabled.
+The OpenCode TUI theme is written to `~/.config/opencode/themes/oxocarbon.json` via
+`programs.opencode.themes` in the nixvim module. `programs.opencode.tui` also points `tui.json` to
+the oxocarbon theme whenever the nixvim home module is enabled.
 
 The opencode agent color cycle is `[secondary, accent, success, warning, primary, error, info]`:
 
@@ -94,7 +94,7 @@ programs.kate.ui.colorScheme = "Oxocarbon";  # must match "name" in the JSON the
 Theme colors are currently duplicated across several places:
 
 1. **Zellij** — RGB triplets hardcoded in the KDL string in `modules/home/zellij/default.nix`
-2. **OpenCode** — hex strings in the JSON theme written by `home.file` in `modules/home/nixvim/default.nix`
+2. **OpenCode** — hex strings rendered by `programs.opencode.themes` in `modules/home/nixvim/default.nix`
 3. **KDE Plasma** — hex/RGB values in `modules/home/kde-apps/Oxocarbon.colors`
 4. **Neovim** — delegated to the `oxocarbon-nvim` plugin (no manual color definitions needed)
 
@@ -110,7 +110,7 @@ Until then, when updating the palette, change colors in this order:
 
 1. Update this doc
 2. Update `oxocarbonTheme` KDL in `modules/home/zellij/default.nix` (RGB triplets)
-3. Update `opencodeThemeConfig` in `modules/home/nixvim/default.nix` (opencode JSON hex strings)
+3. Update `opencodeTheme` in `modules/home/nixvim/default.nix` (OpenCode JSON hex strings)
 4. Update `modules/home/kde-apps/Oxocarbon.colors` (RGB triplets)
 5. Update `AccentColor` in `modules/home/kde-apps/config.nix` if the accent slot changes
 6. Neovim updates itself via the plugin

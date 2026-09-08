@@ -10,7 +10,7 @@
       description = "Whether to configure sops secrets for AI API keys";
     };
 
-    enableHaMcp = lib.mkEnableOption "Home Assistant MCP server for OpenCode (requires HA_MCP_TOKEN sops secret)";
+    enableHaMcp = lib.mkEnableOption "Home Assistant MCP server for shared clients (requires HA_MCP_TOKEN sops secret)";
 
     haMcpUrl = lib.mkOption {
       type = lib.types.str;

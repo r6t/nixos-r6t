@@ -19,8 +19,8 @@ Lua snippets in `extraConfigLua`; there is no separate `init.lua`.
 
 - `mine.home.nixvim.enableSopsSecrets`: provisions editor/AI secrets on NixOS and
   loads them into fish session env.
-- `mine.home.nixvim.enableHaMcp`: adds the Home Assistant MCP server to generated
-  OpenCode config.
+- `mine.home.nixvim.enableHaMcp`: adds the Home Assistant server to Home
+  Manager's shared MCP registry and OpenCode config.
 - `mine.home.nixvim.opencode-llamacpp.enable`: writes an OpenAI-compatible
   OpenCode provider for llama-server.
 - `mine.home.nixvim.opencode-llamacpp.baseURL`: llama-server `/v1` endpoint.
@@ -33,15 +33,32 @@ such as Qwen thinking mode.
 
 ## Current Shape
 
-- Theme: oxocarbon for Neovim and generated OpenCode TUI config.
+- Theme: oxocarbon for Neovim and Home Manager-managed OpenCode TUI config.
 - Packages: formatters, linters, media preview tools, `opencode`, and
-  `tree-sitter`.
+  `tree-sitter`. Home Manager's `programs.opencode` module installs OpenCode.
 - Extra plugins: `direnv-vim`, `opencode-nvim`, `oxocarbon-nvim`, `snacks-nvim`,
   and `nvim-lspconfig`.
 - Keymaps include zellij-aware `<C-h/j/k/l>` navigation, OpenCode actions,
   diagnostics, LSP, telescope/snacks, and editing helpers.
 - Treesitter grammar packages are taken from the configured treesitter package to
   avoid mixed-package warnings.
+
+## MCP
+
+`r6t-home-core` enables `mine.home.mcp-nixos` wherever it enables OpenCode. The
+module installs the rolling upstream package and registers it under
+`programs.mcp.servers.nixos`; `programs.opencode.enableMcpIntegration` renders
+the client-specific entry in `~/.config/opencode/opencode.json`.
+
+This is a local stdio process, not an always-on service. OpenCode starts it for
+an active client session and stops it with that session. The server uses network
+APIs for current package and option data, while flake-input and store inspection
+use the local Nix installation.
+
+When OpenCode is started from the parent `~/git/nixos` workspace, pass an
+explicit `source` to the `flake-inputs` action: `./nixos-r6t` for the public
+flake or `./nixos-r6t-private` for the private flake. Other Home Manager MCP
+client integrations can consume the same `programs.mcp.servers` registry later.
 
 ## Editing Rules
 

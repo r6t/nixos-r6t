@@ -5,139 +5,110 @@ let
   wrapHome = import ../../lib/mkPortableHomeConfig.nix { inherit isNixOS userConfig; };
   c = (import ../../lib/palette.nix).hex;
   llamaCfg = cfg.opencode-llamacpp;
-  opencodeConfigEnabled = cfg.enableHaMcp || llamaCfg.enable;
-
-  # Build the opencode.json provider/MCP config when selected below.
-  # The local/remote LLM endpoint exposes a fully OpenAI-compatible /v1 API.
-  opencodeLocalConfig = {
-    ".config/opencode/opencode.json" = {
-      text = builtins.toJSON (
-        {
-          "$schema" = "https://opencode.ai/config.json";
-        }
-        // lib.optionalAttrs cfg.enableHaMcp {
-          mcp = {
-            homeassistant = {
-              type = "remote";
-              url = cfg.haMcpUrl;
-              enabled = true;
-              oauth = false;
-              headers = {
-                Authorization = "Bearer {env:HA_MCP_TOKEN}";
-              };
-            };
-          };
-        }
-        // lib.optionalAttrs llamaCfg.enable {
-          provider = {
-            llamacpp = {
-              npm = "@ai-sdk/openai-compatible";
-              name = "OpenAI-compatible local LLM";
-              options = {
-                inherit (llamaCfg) baseURL;
-              };
-              models = lib.mapAttrs
-                (_id: m:
-                  {
-                    inherit (m) name;
-                  }
-                  // lib.optionalAttrs (m.context != null && m.output != null) {
-                    # opencode schema requires BOTH context and output when limit is present.
-                    # Omit limit entirely if either field is null — partial limit is invalid.
-                    limit = { inherit (m) context output; };
-                  }
-                  // lib.optionalAttrs (m.variants != { }) {
-                    # opencode `variants` per model. Each variant's attrs are
-                    # spread into the model's `options` (and from there into
-                    # the request body for OpenAI-compatible providers) when
-                    # the user selects that variant via /models or
-                    # variant_cycle.
-                    inherit (m) variants;
-                  }
-                )
-                llamaCfg.models;
-            };
-          };
-        }
-      );
-    };
+  homeAssistantMcp = {
+    url = cfg.haMcpUrl;
+    enabled = true;
+    oauth = false;
+    headers.Authorization = "Bearer {env:HA_MCP_TOKEN}";
   };
-
-  # Opencode oxocarbon theme + tui config. Keep this independent from the
-  # local llama-server provider config; opencode itself is installed by this module.
-  # Theme file goes to ~/.config/opencode/themes/oxocarbon.json
-  # tui.json goes to ~/.config/opencode/tui.json
-  opencodeThemeConfig = {
-    ".config/opencode/themes/oxocarbon.json" = {
-      text = builtins.toJSON {
-        "$schema" = "https://opencode.ai/theme.json";
-        defs = {
-          # Oxocarbon dark palette — from modules/lib/palette.nix
-          inherit (c) base00 base01 base02 base03 base04 base05
-            teal cyan blue pink lightpink green violet lightblue;
-          inherit (c) coolGray darkblue;
+  opencodeSettings =
+    lib.optionalAttrs llamaCfg.enable
+      {
+        # The local/remote LLM endpoint exposes a fully OpenAI-compatible /v1 API.
+        provider.llamacpp = {
+          npm = "@ai-sdk/openai-compatible";
+          name = "OpenAI-compatible local LLM";
+          options = {
+            inherit (llamaCfg) baseURL;
+          };
+          models = lib.mapAttrs
+            (_id: m:
+              {
+                inherit (m) name;
+              }
+              // lib.optionalAttrs (m.context != null && m.output != null) {
+                # opencode schema requires BOTH context and output when limit is present.
+                # Omit limit entirely if either field is null — partial limit is invalid.
+                limit = { inherit (m) context output; };
+              }
+              // lib.optionalAttrs (m.variants != { }) {
+                # opencode `variants` per model. Each variant's attrs are
+                # spread into the model's `options` (and from there into
+                # the request body for OpenAI-compatible providers) when
+                # the user selects that variant via /models or
+                # variant_cycle.
+                inherit (m) variants;
+              }
+            )
+            llamaCfg.models;
         };
-        theme = {
-          # agent color cycle: [secondary, accent, success, warning, primary, error, info]
-          # build=secondary(green), plan=accent(teal), then success/warning/primary/...
-          primary = { dark = "blue"; light = "blue"; };
-          secondary = { dark = "green"; light = "green"; };
-          accent = { dark = "teal"; light = "teal"; };
-          error = { dark = "pink"; light = "pink"; };
-          warning = { dark = "lightpink"; light = "lightpink"; };
-          success = { dark = "green"; light = "green"; };
-          info = { dark = "violet"; light = "violet"; };
-          text = { dark = "base04"; light = "base00"; };
-          textMuted = { dark = "coolGray"; light = "base03"; };
-          background = { dark = "base00"; light = "base05"; };
-          backgroundPanel = { dark = "base01"; light = "base04"; };
-          backgroundElement = { dark = "base02"; light = "base04"; };
-          border = { dark = "base02"; light = "base03"; };
-          borderActive = { dark = "teal"; light = "teal"; };
-          borderSubtle = { dark = "base01"; light = "base04"; };
-          diffAdded = { dark = "green"; light = "green"; };
-          diffRemoved = { dark = "pink"; light = "pink"; };
-          diffContext = { dark = "base03"; light = "base03"; };
-          diffHunkHeader = { dark = "base03"; light = "base03"; };
-          diffHighlightAdded = { dark = "green"; light = "green"; };
-          diffHighlightRemoved = { dark = "pink"; light = "pink"; };
-          diffAddedBg = { dark = "base01"; light = "base04"; };
-          diffRemovedBg = { dark = "base01"; light = "base04"; };
-          diffContextBg = { dark = "base00"; light = "base05"; };
-          diffLineNumber = { dark = "base03"; light = "base03"; };
-          diffAddedLineNumberBg = { dark = "base01"; light = "base04"; };
-          diffRemovedLineNumberBg = { dark = "base01"; light = "base04"; };
-          markdownText = { dark = "base05"; light = "base00"; };
-          markdownHeading = { dark = "teal"; light = "teal"; };
-          markdownLink = { dark = "blue"; light = "blue"; };
-          markdownLinkText = { dark = "cyan"; light = "cyan"; };
-          markdownCode = { dark = "green"; light = "green"; };
-          markdownBlockQuote = { dark = "base03"; light = "base03"; };
-          markdownEmph = { dark = "lightpink"; light = "lightpink"; };
-          markdownStrong = { dark = "lightblue"; light = "lightblue"; };
-          markdownHorizontalRule = { dark = "base02"; light = "base02"; };
-          markdownListItem = { dark = "teal"; light = "teal"; };
-          markdownListEnumeration = { dark = "cyan"; light = "cyan"; };
-          markdownImage = { dark = "blue"; light = "blue"; };
-          markdownImageText = { dark = "cyan"; light = "cyan"; };
-          markdownCodeBlock = { dark = "base04"; light = "base01"; };
-          syntaxComment = { dark = "base03"; light = "base03"; };
-          syntaxKeyword = { dark = "blue"; light = "blue"; };
-          syntaxFunction = { dark = "lightpink"; light = "lightpink"; };
-          syntaxVariable = { dark = "base04"; light = "base01"; };
-          syntaxString = { dark = "green"; light = "green"; };
-          syntaxNumber = { dark = "lightblue"; light = "lightblue"; };
-          syntaxType = { dark = "violet"; light = "violet"; };
-          syntaxOperator = { dark = "blue"; light = "blue"; };
-          syntaxPunctuation = { dark = "cyan"; light = "cyan"; };
-        };
-      };
+      }
+    // lib.optionalAttrs cfg.enableHaMcp {
+      # Home Manager's client transform drops OpenCode-specific OAuth controls.
+      mcp.homeassistant = homeAssistantMcp // { type = "remote"; };
     };
-    ".config/opencode/tui.json" = {
-      text = builtins.toJSON {
-        "$schema" = "https://opencode.ai/tui.json";
-        theme = "oxocarbon";
-      };
+
+  # Keep the OpenCode theme independent from the local llama-server provider.
+  opencodeTheme = {
+    defs = {
+      # Oxocarbon dark palette — from modules/lib/palette.nix
+      inherit (c) base00 base01 base02 base03 base04 base05
+        teal cyan blue pink lightpink green violet lightblue;
+      inherit (c) coolGray darkblue;
+    };
+    theme = {
+      # agent color cycle: [secondary, accent, success, warning, primary, error, info]
+      # build=secondary(green), plan=accent(teal), then success/warning/primary/...
+      primary = { dark = "blue"; light = "blue"; };
+      secondary = { dark = "green"; light = "green"; };
+      accent = { dark = "teal"; light = "teal"; };
+      error = { dark = "pink"; light = "pink"; };
+      warning = { dark = "lightpink"; light = "lightpink"; };
+      success = { dark = "green"; light = "green"; };
+      info = { dark = "violet"; light = "violet"; };
+      text = { dark = "base04"; light = "base00"; };
+      textMuted = { dark = "coolGray"; light = "base03"; };
+      background = { dark = "base00"; light = "base05"; };
+      backgroundPanel = { dark = "base01"; light = "base04"; };
+      backgroundElement = { dark = "base02"; light = "base04"; };
+      border = { dark = "base02"; light = "base03"; };
+      borderActive = { dark = "teal"; light = "teal"; };
+      borderSubtle = { dark = "base01"; light = "base04"; };
+      diffAdded = { dark = "green"; light = "green"; };
+      diffRemoved = { dark = "pink"; light = "pink"; };
+      diffContext = { dark = "base03"; light = "base03"; };
+      diffHunkHeader = { dark = "base03"; light = "base03"; };
+      diffHighlightAdded = { dark = "green"; light = "green"; };
+      diffHighlightRemoved = { dark = "pink"; light = "pink"; };
+      diffAddedBg = { dark = "base01"; light = "base04"; };
+      diffRemovedBg = { dark = "base01"; light = "base04"; };
+      diffContextBg = { dark = "base00"; light = "base05"; };
+      diffLineNumber = { dark = "base03"; light = "base03"; };
+      diffAddedLineNumberBg = { dark = "base01"; light = "base04"; };
+      diffRemovedLineNumberBg = { dark = "base01"; light = "base04"; };
+      markdownText = { dark = "base05"; light = "base00"; };
+      markdownHeading = { dark = "teal"; light = "teal"; };
+      markdownLink = { dark = "blue"; light = "blue"; };
+      markdownLinkText = { dark = "cyan"; light = "cyan"; };
+      markdownCode = { dark = "green"; light = "green"; };
+      markdownBlockQuote = { dark = "base03"; light = "base03"; };
+      markdownEmph = { dark = "lightpink"; light = "lightpink"; };
+      markdownStrong = { dark = "lightblue"; light = "lightblue"; };
+      markdownHorizontalRule = { dark = "base02"; light = "base02"; };
+      markdownListItem = { dark = "teal"; light = "teal"; };
+      markdownListEnumeration = { dark = "cyan"; light = "cyan"; };
+      markdownImage = { dark = "blue"; light = "blue"; };
+      markdownImageText = { dark = "cyan"; light = "cyan"; };
+      markdownCodeBlock = { dark = "base04"; light = "base01"; };
+      syntaxComment = { dark = "base03"; light = "base03"; };
+      syntaxKeyword = { dark = "blue"; light = "blue"; };
+      syntaxFunction = { dark = "lightpink"; light = "lightpink"; };
+      syntaxVariable = { dark = "base04"; light = "base01"; };
+      syntaxString = { dark = "green"; light = "green"; };
+      syntaxNumber = { dark = "lightblue"; light = "lightblue"; };
+      syntaxType = { dark = "violet"; light = "violet"; };
+      syntaxOperator = { dark = "blue"; light = "blue"; };
+      syntaxPunctuation = { dark = "cyan"; light = "cyan"; };
     };
   };
 
@@ -163,7 +134,6 @@ let
     chafa
     # tools
     lsof
-    opencode
     tree-sitter
   ];
 
@@ -908,17 +878,25 @@ in
       hmConfig = lib.mkMerge [
         {
           home.packages = nixvimPackages;
-          home.file = lib.mkMerge (
-            lib.optional (isNixOS && cfg.enableSopsSecrets)
-              {
-                ".config/fish/conf.d/90-vim-sops-secrets.fish" = {
-                  text = builtins.readFile ./setVimSessionVars.fish;
-                  executable = true;
-                };
-              }
-            ++ lib.optional opencodeConfigEnabled opencodeLocalConfig
-            ++ [ opencodeThemeConfig ]
-          );
+          home.file = lib.mkMerge (lib.optional (isNixOS && cfg.enableSopsSecrets) {
+            ".config/fish/conf.d/90-vim-sops-secrets.fish" = {
+              text = builtins.readFile ./setVimSessionVars.fish;
+              executable = true;
+            };
+          });
+
+          programs.mcp = lib.mkIf cfg.enableHaMcp {
+            enable = true;
+            servers.homeassistant = homeAssistantMcp;
+          };
+
+          programs.opencode = {
+            enable = true;
+            enableMcpIntegration = true;
+            settings = opencodeSettings;
+            themes.oxocarbon = opencodeTheme;
+            tui.theme = "oxocarbon";
+          };
         }
         nixvimConfig
       ];

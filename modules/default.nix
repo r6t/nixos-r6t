@@ -19,6 +19,7 @@ let
     "k2pdfopt"
     "kde-apps"
     "makemkv"
+    "mcp-nixos"
     "mpv"
     "nixvim"
     "obsidian"
