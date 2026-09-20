@@ -22,13 +22,14 @@ let
       Usage: steam-profile-launcher [--dry-run] <profile> -- <steam command...>
 
       Profiles:
-        native          GameMode + MangoHud, no game/display flags
-        gamescope-1080  Fullscreen Gamescope at 1920x1080@240
-        gamescope-1440  Fullscreen Gamescope at 2560x1440@240
-        gamescope-4k    Fullscreen Gamescope at 3840x2160@240
+        native              GameMode + MangoHud, no game/display flags
+        native-competitive  GameMode only; host modes, no overlay or nested compositor
+        gamescope-1080      Fullscreen Gamescope at 1920x1080@240
+        gamescope-1440      Fullscreen Gamescope at 2560x1440@240
+        gamescope-4k        Fullscreen Gamescope at 3840x2160@240
 
       Diagnostic/legacy aliases:
-        native-competitive, native-1920, native-2560, native-3840 -> native
+        native-1920, native-2560, native-3840 -> native
         gamescope-1920 -> gamescope-1080
         gamescope-2560 -> gamescope-1440
         gamescope-3840 -> gamescope-4k
@@ -52,9 +53,13 @@ let
       game_refresh=""
 
       case "$profile" in
-        native|native-competitive|native-1920|native-2560|native-3840|native-16x10-1920x1200|native-16x9-1920x1080)
+        native|native-1920|native-2560|native-3840|native-16x10-1920x1200|native-16x9-1920x1080)
           canonical_profile="native"
           strategy="native"
+          ;;
+        native-competitive)
+          canonical_profile="native-competitive"
+          strategy="native-competitive"
           ;;
         gamescope-1080|gamescope-1920|gamescope-16x10-1920x1200|gamescope-16x9-1920x1080)
           canonical_profile="gamescope-1080"
@@ -98,6 +103,8 @@ let
 
       if [ "$strategy" = "native" ]; then
         launch_command=(gamemoderun mangohud "$@")
+      elif [ "$strategy" = "native-competitive" ]; then
+        launch_command=(gamemoderun "$@")
       else
         gamescope_args=(
           -f
