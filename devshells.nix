@@ -133,6 +133,7 @@ in
   media = mkShell {
     name = "media";
     extraPackages = with pkgs; [
+      (chromaprint.override { withTools = true; }) # Includes fpcalc.
       yt-dlp
       qobuz-dl
       (python3.withPackages (ps: with ps; [

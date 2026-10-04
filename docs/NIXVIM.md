@@ -36,10 +36,10 @@ such as Qwen thinking mode.
 - Theme: oxocarbon for Neovim and Home Manager-managed OpenCode TUI config.
 - Packages: formatters, linters, media preview tools, `opencode`, and
   `tree-sitter`. Home Manager's `programs.opencode` module installs OpenCode.
-- Extra plugins: `direnv-vim`, `opencode-nvim`, `oxocarbon-nvim`, `snacks-nvim`,
-  and `nvim-lspconfig`.
-- Keymaps include zellij-aware `<C-h/j/k/l>` navigation, OpenCode actions,
-  diagnostics, LSP, telescope/snacks, and editing helpers.
+- Extra plugins: `direnv-vim`, `oxocarbon-nvim`, `snacks-nvim`, and
+  `nvim-lspconfig`.
+- Keymaps include zellij-aware `<C-h/j/k/l>` navigation, diagnostics, LSP,
+  telescope/snacks, and editing helpers.
 - Treesitter grammar packages are taken from the configured treesitter package to
   avoid mixed-package warnings.
 

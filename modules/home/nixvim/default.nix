@@ -152,7 +152,6 @@ let
       enable = true;
       extraPlugins = with pkgs.vimPlugins; [
         direnv-vim
-        opencode-nvim
         oxocarbon-nvim
         snacks-nvim
         # zellij-nvim removed: upstream Lilja/zellij.nvim has no LICENSE file
@@ -162,26 +161,7 @@ let
       ];
 
       extraConfigLua = ''
-        -- Configure opencode.nvim
-        vim.g.opencode_opts = {
-          -- Enable auto-reload of buffers when opencode makes changes
-          auto_reload = true,
-
-          -- DO NOT auto-register cmp sources - causes ipairs error with nixvim
-          auto_register_cmp_sources = false,
-
-          -- Define custom prompts (optional)
-          prompts = {
-            explain = { prompt = "Explain @this and its context" },
-            optimize = { prompt = "Optimize @this for performance and readability" },
-            document = { prompt = "Add comments documenting @this" },
-            test = { prompt = "Add tests for @this" },
-            review = { prompt = "Review @this for correctness and readability" },
-            fix = { prompt = "Fix @diagnostics" },
-          },
-        }
-
-        -- Auto-reload files when changed externally (by OpenCode, git, etc.)
+        -- Auto-reload files when changed externally (by git, formatters, etc.)
         -- This works together with autoread option to automatically reload buffers
         local autoread_group = vim.api.nvim_create_augroup("autoread", { clear = true })
 
@@ -521,46 +501,6 @@ let
           options.desc = "File navigation";
         }
 
-        # OpenCode
-        {
-          action = "<cmd>lua require('opencode').ask('@this: ', { submit = true })<CR>";
-          key = "<leader>oa";
-          mode = [ "n" "x" ];
-          options.desc = "Ask OpenCode about this";
-        }
-        {
-          action = "<cmd>lua require('opencode').select()<CR>";
-          key = "<leader>os";
-          mode = [ "n" "x" ];
-          options.desc = "Select OpenCode prompt";
-        }
-        {
-          action = "<cmd>lua require('opencode').prompt('@this')<CR>";
-          key = "<leader>o+";
-          mode = [ "n" "x" ];
-          options.desc = "Add this to OpenCode context";
-        }
-        {
-          action = "<cmd>lua require('opencode').toggle()<CR>";
-          key = "<leader>ot";
-          options.desc = "Toggle embedded OpenCode";
-        }
-        {
-          action = "<cmd>lua require('opencode').command()<CR>";
-          key = "<leader>oc";
-          options.desc = "Select OpenCode command";
-        }
-        {
-          action = "<cmd>lua require('opencode').command('session_new')<CR>";
-          key = "<leader>on";
-          options.desc = "New OpenCode session";
-        }
-        {
-          action = "<cmd>lua require('opencode').command('session_interrupt')<CR>";
-          key = "<leader>oi";
-          options.desc = "Interrupt OpenCode session";
-        }
-
         # Snacks Picker (f for find)
         {
           action = "<cmd>lua Snacks.picker.files()<CR>";
@@ -666,7 +606,6 @@ let
               };
             };
             sources = {
-              # Add opencode sources to default list
               default = [
                 "lsp"
                 "buffer"
