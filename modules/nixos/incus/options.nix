@@ -23,6 +23,19 @@
       '';
     };
 
+    instanceProfiles = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+      default = { };
+      example = {
+        app = [ "log-relay" "app" ];
+      };
+      description = ''
+        Exact ordered profile list for each managed Incus instance. Existing
+        instances are reconciled on every profile sync; absent instances are
+        skipped so they can be declared before their initial launch.
+      '';
+    };
+
     pruneRetiredProfiles = lib.mkOption {
       type = lib.types.bool;
       default = true;

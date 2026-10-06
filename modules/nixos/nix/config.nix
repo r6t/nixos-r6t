@@ -7,10 +7,6 @@
     registry = lib.mapAttrs (_: flake: { inherit flake; })
       (lib.filterAttrs (_: lib.isType "flake") inputs);
 
-    # This will additionally add your inputs to the system's legacy channels.
-    # Making legacy nix commands consistent as well, awesome.
-    nixPath = [ "/etc/nix/path" ];
-
     # NixOS garbage collection
     gc = {
       automatic = true;
@@ -23,6 +19,8 @@
       download-buffer-size = 524288000;
       experimental-features = [ "nix-command" "flakes" "cgroups" ];
       max-jobs = 1; # troubleshooting. been using 16
+      # Make legacy Nix commands use the generated paths for flake inputs.
+      nix-path = [ "/etc/nix/path" ];
     };
   };
 

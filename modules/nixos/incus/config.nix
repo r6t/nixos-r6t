@@ -8,6 +8,7 @@ let
 
     PROFILE_DIR="${cfg.profileDir}"
     INCUS="${pkgs.incus}/bin/incus"
+    JQ="${pkgs.jq}/bin/jq"
 
     if [ ! -d "$PROFILE_DIR" ]; then
       echo "incus-profile-sync: profile directory $PROFILE_DIR does not exist, skipping"
@@ -72,6 +73,37 @@ let
 
     total=''${#yaml_files[@]}
     echo "incus-profile-sync: $total profiles — $created created, $changed overwritten, $unchanged unchanged, $pruned pruned, $prune_failed prune failures"
+
+    assignments_changed=0
+    assignments_skipped=0
+    assignments_unchanged=0
+
+    ${lib.concatStringsSep "\n" (lib.mapAttrsToList (instance: profiles:
+      let
+        instanceArg = lib.escapeShellArg instance;
+        instanceEndpoint = lib.escapeShellArg "/1.0/instances/${instance}";
+        profileArgs = lib.concatMapStringsSep " " lib.escapeShellArg profiles;
+        profilesArg = lib.escapeShellArg (lib.concatStringsSep "," profiles);
+      in
+      ''
+        if ! instance_config="$($INCUS query ${instanceEndpoint} 2>/dev/null)"; then
+          echo "incus-profile-sync: SKIPPED absent instance '${instance}'"
+          assignments_skipped=$((assignments_skipped + 1))
+        else
+          current_profiles="$(printf '%s' "$instance_config" | $JQ -r '.profiles | join(",")')"
+          desired_profile_csv=${profilesArg}
+          if [ "$current_profiles" = "$desired_profile_csv" ]; then
+            assignments_unchanged=$((assignments_unchanged + 1))
+          else
+            $INCUS profile assign ${instanceArg} ${profileArgs}
+            echo "incus-profile-sync: ASSIGNED instance '${instance}' profiles '$desired_profile_csv'"
+            assignments_changed=$((assignments_changed + 1))
+          fi
+        fi
+      '') cfg.instanceProfiles)}
+
+    assignments_total=${toString (lib.length (lib.attrNames cfg.instanceProfiles))}
+    echo "incus-profile-sync: $assignments_total instance assignments — $assignments_changed changed, $assignments_unchanged unchanged, $assignments_skipped absent"
   '';
 in
 {
@@ -79,6 +111,16 @@ in
     {
       assertion = cfg.profileDir == null || cfg.profileSource != null;
       message = "mine.incus.profileSource must be set when mine.incus.profileDir is set";
+    }
+    {
+      assertion = cfg.instanceProfiles == { } || cfg.profileDir != null;
+      message = "mine.incus.profileDir must be set when mine.incus.instanceProfiles is non-empty";
+    }
+    {
+      assertion = lib.all
+        (profiles: profiles != [ ] && lib.length profiles == lib.length (lib.unique profiles))
+        (lib.attrValues cfg.instanceProfiles);
+      message = "mine.incus.instanceProfiles values must be non-empty and contain no duplicate profiles";
     }
   ];
 
