@@ -7,5 +7,7 @@
       ../../nixos/sops/options.nix
       ../../nixos/sops/config.nix
     ];
+
+    sops.useSystemdActivation = true;
   };
 }
