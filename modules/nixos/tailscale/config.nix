@@ -47,11 +47,11 @@
           # Check if already authenticated
           if tailscale status | grep -q "Logged out"; then
             echo "Authenticating with authKeyFile..."
-            tailscale up --auth-key=${lib.escapeShellArg "file:${config.mine.tailscale.authKeyFile}"} ${lib.concatStringsSep " " config.services.tailscale.extraUpFlags}
-          else
-            echo "Already authenticated, ensuring flags are up to date..."
-            tailscale up ${lib.concatStringsSep " " config.services.tailscale.extraUpFlags}
+            tailscale up --auth-key=${lib.escapeShellArg "file:${config.mine.tailscale.authKeyFile}"}
           fi
+
+          echo "Ensuring flags are up to date..."
+          tailscale up ${lib.concatStringsSep " " config.services.tailscale.extraUpFlags}
         '';
         serviceConfig = {
           Type = "oneshot";
