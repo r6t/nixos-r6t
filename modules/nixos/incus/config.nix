@@ -82,6 +82,7 @@ let
       let
         instanceArg = lib.escapeShellArg instance;
         instanceEndpoint = lib.escapeShellArg "/1.0/instances/${instance}";
+        profileArgs = lib.concatMapStringsSep " " lib.escapeShellArg profiles;
         profilesArg = lib.escapeShellArg (lib.concatStringsSep "," profiles);
       in
       ''
@@ -94,7 +95,7 @@ let
           if [ "$current_profiles" = "$desired_profile_csv" ]; then
             assignments_unchanged=$((assignments_unchanged + 1))
           else
-            $INCUS profile assign ${instanceArg} ${profilesArg}
+            $INCUS profile assign ${instanceArg} ${profileArgs}
             echo "incus-profile-sync: ASSIGNED instance '${instance}' profiles '$desired_profile_csv'"
             assignments_changed=$((assignments_changed + 1))
           fi
