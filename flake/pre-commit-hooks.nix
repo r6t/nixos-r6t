@@ -36,7 +36,10 @@ let
     check-merge-conflicts.enable = true;
     check-shebang-scripts-are-executable.enable = true;
     check-symlinks.enable = true;
-    check-yaml.enable = true;
+    check-yaml = {
+      enable = true;
+      args = [ "--unsafe" ];
+    };
     detect-private-keys.enable = true;
     end-of-file-fixer = {
       enable = true;
