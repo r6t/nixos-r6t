@@ -179,7 +179,7 @@ in
                   }
                 ];
                 # values: none, autohide, dodgewindows, normalpanel, windowsgobelow
-                hiding = "none";
+                hiding = "dodgewindows";
               }
             ];
 

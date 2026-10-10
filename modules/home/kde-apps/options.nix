@@ -15,7 +15,7 @@
         "applications:org.kde.krusader.desktop"
         "applications:Alacritty.desktop"
         "applications:firefox.desktop"
-        "applications:obsidian.desktop"
+        "applications:md.obsidian.Obsidian.desktop"
         "applications:me.proton.Mail.desktop"
       ];
       description = "Application launchers pinned to the KDE icon task manager";
