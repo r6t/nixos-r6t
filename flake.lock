@@ -335,7 +335,7 @@
     "ssh-keys": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-4Y3ql6C6iGbwP6hrur4crvqAnFyCFxsa0Juz/9p8uHU=",
+        "narHash": "sha256-18jTh8dGtTEySoU/VqDi4b3Phk5oIAwmWJ82EnXWtgQ=",
         "type": "file",
         "url": "https://github.com/r6t.keys"
       },
