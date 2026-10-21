@@ -64,6 +64,7 @@ let
     "mountLuksStore"
     "mullvad"
     "networkmanager"
+    "network-accounting"
     "nfs"
     "nix"
     "nixos-r6t-baseline"

@@ -31,5 +31,32 @@
       default = [ ];
       description = "Extra flags to pass to 'tailscale up'";
     };
+
+    logoutAfterUnits = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ "dnsmasq.service" "stubby.service" ];
+      description = "Order the daemon after these units so ephemeral logout completes before their shutdown. Add the upstream tunnel unit on VPN gateways.";
+    };
+
+    egress = {
+      exitNode = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Required canonical exit for guarded workloads. Null leaves this role disabled (e.g. monitoring or exit servers).";
+      };
+      underlayInterface = lib.mkOption { type = lib.types.str; default = "eth0"; };
+      backendPorts = lib.mkOption { type = lib.types.listOf lib.types.port; default = [ ]; };
+      ingressAddresses = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Exact trusted ingress tailnet addresses allowed to backendPorts; loopback remains available for local plumbing.";
+      };
+      workloadUnits = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ "docker" ];
+        description = "Service names requiring the persistent guard before starting. No .service suffix.";
+      };
+      reconcileInterval = lib.mkOption { type = lib.types.ints.between 5 300; default = 15; };
+    };
   };
 }

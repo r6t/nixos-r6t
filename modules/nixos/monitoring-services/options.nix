@@ -12,6 +12,13 @@
     };
 
     grafana = {
+      networkDashboards = {
+        enable = lib.mkEnableOption "provision network investigation dashboards";
+        routerTitle = lib.mkOption { type = lib.types.str; default = "Router / LAN Clients"; };
+        routerNode = lib.mkOption { type = lib.types.str; default = "router"; };
+        wanInterface = lib.mkOption { type = lib.types.str; default = "wan0"; };
+        lanInterface = lib.mkOption { type = lib.types.str; default = "lan0"; };
+      };
       httpPort = lib.mkOption {
         type = lib.types.port;
         default = 3099;
@@ -66,6 +73,21 @@
     };
 
     prometheus = {
+      retentionSize = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Optional Prometheus retained-block size limit; WAL/head need additional space.";
+      };
+      networkTargets = lib.mkOption {
+        type = lib.types.attrsOf lib.types.str;
+        default = { };
+        description = "Dedicated 15-second network node-exporter targets mapped to stable observer names. Exclude them from generic scrape lists.";
+      };
+      alloyTargets = lib.mkOption {
+        type = lib.types.attrsOf lib.types.str;
+        default = { };
+        description = "Alloy diagnostic endpoints mapped to stable observer names.";
+      };
       httpPort = lib.mkOption {
         type = lib.types.port;
         default = 9001;

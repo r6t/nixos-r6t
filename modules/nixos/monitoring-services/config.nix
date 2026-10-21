@@ -2,6 +2,14 @@
 
 let
   cfg = config.mine.monitoring-services;
+  networkDashboards = import ./grafana/network-dashboards.nix {
+    inherit lib;
+    settings = cfg.grafana.networkDashboards;
+  };
+  networkDashboardDir = pkgs.linkFarm "network-dashboards" (lib.mapAttrsToList
+    (name: value: { name = "${name}.json"; path = pkgs.writeText "${name}.json" (builtins.toJSON value); })
+    networkDashboards);
+  mappedTargets = targets: lib.mapAttrsToList (target: nodename: { targets = [ target ]; labels = { inherit nodename; }; }) targets;
   grafanaDashboardsDir = ./grafana/dashboards;
   addressLabelRelabelConfigs = lib.mapAttrsToList
     (address: label: {
@@ -63,14 +71,16 @@ in
         datasources.settings.datasources = [
           {
             name = "Prometheus";
+            uid = "prometheus";
             type = "prometheus";
-            url = "http://localhost:${toString cfg.prometheus.httpPort}";
+            url = "http://127.0.0.1:${toString cfg.prometheus.httpPort}";
             isDefault = true;
           }
           {
             name = "Loki";
+            uid = "loki";
             type = "loki";
-            url = "http://localhost:${toString cfg.loki.httpListenPort}";
+            url = "http://127.0.0.1:${toString cfg.loki.httpListenPort}";
             jsonData.httpHeaderName1 = "X-Scope-OrgID";
             jsonData.httpHeaderValue1 = "fake";
           }
@@ -81,7 +91,14 @@ in
           options.path = "${grafanaDashboardsDir}";
           disableDeletion = false;
           updateIntervalSeconds = 30;
-        }];
+        }] ++ lib.optional cfg.grafana.networkDashboards.enable {
+          name = "Network Investigation";
+          folder = "Network";
+          options.path = networkDashboardDir;
+          disableDeletion = false;
+          allowUiUpdates = false;
+          updateIntervalSeconds = 30;
+        };
       };
     };
 
@@ -159,6 +176,8 @@ in
     prometheus = {
       enable = true;
       port = cfg.prometheus.httpPort;
+      listenAddress = "127.0.0.1";
+      extraFlags = lib.optional (cfg.prometheus.retentionSize != null) "--storage.tsdb.retention.size=${cfg.prometheus.retentionSize}";
       stateDir = "monitoring/prometheus";
       inherit (cfg.prometheus) retentionTime;
       scrapeConfigs =
@@ -235,6 +254,22 @@ in
               }
             ] ++ addressLabelRelabelConfigs;
           }
+        ]
+        ++ lib.optional (cfg.prometheus.networkTargets != { }) {
+          job_name = "network";
+          scrape_interval = "15s";
+          scrape_timeout = "10s";
+          static_configs = mappedTargets cfg.prometheus.networkTargets;
+        }
+        ++ lib.optional (cfg.prometheus.alloyTargets != { }) {
+          job_name = "alloy";
+          scrape_interval = "30s";
+          static_configs = mappedTargets cfg.prometheus.alloyTargets;
+        }
+        ++ [
+          { job_name = "prometheus"; static_configs = [{ targets = [ "127.0.0.1:${toString cfg.prometheus.httpPort}" ]; }]; }
+          { job_name = "loki"; static_configs = [{ targets = [ "127.0.0.1:${toString cfg.loki.httpListenPort}" ]; }]; }
+          { job_name = "grafana"; static_configs = [{ targets = [ "127.0.0.1:${toString cfg.grafana.httpPort}" ]; }]; }
         ];
       ruleFiles = [
         (pkgs.writeText "alert.rules" ''

@@ -42,8 +42,10 @@ in
 {
   networking.nftables = {
     enable = true;
-    ruleset = ''
-      table inet filter {
+    flushRuleset = false;
+    tables.filter = {
+      family = "inet";
+      content = ''
         ${mssClampingRule}
         ${flowOffloadRule}
         chain input {
@@ -95,14 +97,17 @@ in
           # LAN -> WAN
           iifname "${cfg.lanInterface}" oifname "${cfg.wanInterface}" accept
         }
-      }
-      table ip nat {
+      '';
+    };
+    tables.nat = {
+      family = "ip";
+      content = ''
         chain postrouting {
           type nat hook postrouting priority 100; policy accept;
           # Masquerade LAN traffic going to WAN
           oifname "${cfg.wanInterface}" masquerade
         }
-      }
-    '';
+      '';
+    };
   };
 }

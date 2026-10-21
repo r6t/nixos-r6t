@@ -1,0 +1,82 @@
+{ config, lib, pkgs }:
+let
+  cfg = config.mine.tailscale.egress;
+  settings = pkgs.writeText "tailnet-workload-egress.json" (builtins.toJSON ({
+    mode = "client";
+    tailnetInterface = config.services.tailscale.interfaceName;
+  } // cfg));
+  guard = "tailnet-egress-guard.service";
+  reconcile = "tailnet-exit-reconcile.service";
+  bounded = {
+    NoNewPrivileges = true;
+    ProtectSystem = "strict";
+    ProtectHome = true;
+    PrivateTmp = true;
+    PrivateDevices = true;
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectControlGroups = true;
+    RestrictNamespaces = true;
+    RestrictSUIDSGID = true;
+    RestrictRealtime = true;
+    LockPersonality = true;
+    RestrictAddressFamilies = [ "AF_NETLINK" "AF_UNIX" ];
+    MemoryMax = "128M";
+    TasksMax = 32;
+    TimeoutStartSec = 20;
+  };
+in
+{
+  assertions = [
+    { assertion = builtins.match "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" cfg.exitNode != null; message = "Required exit must be one canonical lowercase DNS label"; }
+    { assertion = !config.networking.nftables.flushRuleset; message = "Required egress needs table-scoped firewall reloads"; }
+    { assertion = !(lib.any (lib.hasPrefix "--exit-node=") config.services.tailscale.extraUpFlags); message = "Use mine.tailscale.egress.exitNode for required workloads"; }
+  ];
+  services.tailscale.useRoutingFeatures = lib.mkDefault "client";
+  systemd.services = {
+    tailnet-egress-guard = {
+      description = "Persistent fail-closed workload egress and backend ingress";
+      wantedBy = [ "sysinit.target" ];
+      wants = [ "network-pre.target" ];
+      before = [ "network-pre.target" "tailscaled.service" "docker.service" ];
+      after = [ "systemd-modules-load.service" ];
+      unitConfig.DefaultDependencies = false;
+      path = [ pkgs.nftables ];
+      serviceConfig = bounded // {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
+        ExecStart = "${pkgs.python3}/bin/python3 ${./egress_guard.py} --config ${settings}";
+      };
+      # No ExecStop: logout, daemon failure, and shutdown must retain the guard.
+    };
+    tailscaled = { requires = [ guard ]; after = [ guard ]; };
+    tailnet-exit-reconcile = {
+      description = "Follow the required canonical exit across ephemeral replacements";
+      wantedBy = [ "multi-user.target" ];
+      requires = [ guard ];
+      wants = [ "tailscale-autoconnect.service" ];
+      after = [ guard "tailscale-autoconnect.service" ];
+      path = [ config.services.tailscale.package ];
+      serviceConfig = bounded // {
+        Type = "oneshot";
+        RuntimeDirectory = "tailnet-egress";
+        RuntimeDirectoryPreserve = true;
+        CapabilityBoundingSet = "";
+        ExecStart = "${pkgs.python3}/bin/python3 ${./required_exit.py} --config ${settings} --status-file /run/tailnet-egress/status.json";
+      };
+    };
+  } // lib.genAttrs cfg.workloadUnits (_: {
+    requires = [ guard ];
+    wants = [ reconcile ];
+    after = [ guard reconcile ];
+  });
+  systemd.timers.tailnet-exit-reconcile = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "30s";
+      OnUnitInactiveSec = "${toString cfg.reconcileInterval}s";
+      AccuracySec = "1s";
+    };
+  };
+}

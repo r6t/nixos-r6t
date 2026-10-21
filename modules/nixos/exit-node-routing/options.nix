@@ -46,6 +46,12 @@
       description = "Tailscale interface name.";
     };
 
+    wireguardTransportMark = lib.mkOption {
+      type = lib.types.ints.between 1 4294967295;
+      default = 51820;
+      description = "Expected wg-quick full-tunnel fwmark permitted for encrypted underlay transport. A mismatched mark fails closed.";
+    };
+
     tailnetIpv4Cidr = lib.mkOption {
       type = lib.types.str;
       default = "100.64.0.0/10";

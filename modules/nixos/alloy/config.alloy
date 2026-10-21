@@ -32,9 +32,24 @@ loki.relabel "journal" {
 }
 
 loki.source.journal "host" {
-  forward_to    = [loki.write.grafana_loki.receiver]
+  forward_to    = [loki.process.network_events.receiver]
   relabel_rules = loki.relabel.journal.rules
   labels        = { source = "journal" }
+}
+
+loki.process "network_events" {
+  forward_to = [loki.write.grafana_loki.receiver]
+  stage.match {
+    selector = "{unit=\"network-accounting.service\"}"
+    stage.json {
+      expressions = { event_time = "timestamp" }
+    }
+    stage.timestamp {
+      source = "event_time"
+      format = "Unix"
+      action_on_failure = "skip"
+    }
+  }
 }
 
 loki.write "grafana_loki" {

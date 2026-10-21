@@ -10,7 +10,7 @@ let
     // from this host's local journal.
     loki.source.journal "remote" {
       path          = ${builtins.toJSON cfg.remoteJournalPath}
-      forward_to    = [loki.write.grafana_loki.receiver]
+      forward_to    = [loki.process.network_events.receiver]
       relabel_rules = loki.relabel.journal.rules
       labels        = { source = "incus" }
       max_age       = "720h"

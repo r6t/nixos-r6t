@@ -1,6 +1,18 @@
 { lib, config, pkgs, ... }:
+let
+  cfg = config.mine.tailscale;
+  # Keep required_exit.py alongside session.py for the post-enrollment import.
+  session = "${pkgs.python3}/bin/python3 ${./.}/session.py";
+  sessionConfig = pkgs.writeText "tailscale-session.json" (builtins.toJSON {
+    hostname = config.networking.hostName;
+    seed = if config.boot.isContainer then "/var/lib/cloud/seed/nocloud/meta-data" else null;
+    auth_key_file = cfg.authKeyFile;
+    flags = config.services.tailscale.extraUpFlags;
+    managed_exit = cfg.egress.exitNode != null;
+  });
+in
 {
-  config = {
+  config = lib.mkMerge [{
     services.tailscale = {
       enable = true;
       extraUpFlags = lib.unique (
@@ -23,12 +35,15 @@
     };
 
     systemd.services = {
-      # For ephemeral nodes, logout on stop to ensure immediate removal from the tailnet
-      tailscaled.serviceConfig.ExecStop = lib.mkIf config.mine.tailscale.ephemeral (
-        pkgs.writeShellScript "tailscale-logout" ''
-          ${config.services.tailscale.package}/bin/tailscale logout || true
-        ''
-      );
+      tailscaled = lib.mkIf cfg.ephemeral {
+        # Reverse shutdown ordering preserves DNS and the underlay for logout.
+        after = [ "network-online.target" "network.target" ] ++ cfg.logoutAfterUnits;
+        serviceConfig = {
+          ExecStop = "${session} logout";
+          TimeoutStopSec = 90;
+        };
+        path = [ config.services.tailscale.package ];
+      };
 
       # Explicitly run 'tailscale up' if an authKeyFile is provided.
       # This is required for headless auto-joining on first boot or relaunch.
@@ -36,53 +51,16 @@
         description = "Automatic Tailscale login";
         after = [ "tailscaled.service" "network-online.target" ];
         wants = [ "tailscaled.service" "network-online.target" ];
-        wantedBy = [ "multi-user.target" ];
-        path = [ config.services.tailscale.package pkgs.gnugrep pkgs.coreutils ];
-        script = ''
-          # Wait for tailscaled to be ready (status returns 0 or 1 when daemon is alive)
-          until tailscale status >/dev/null 2>&1 || [ $? -eq 1 ]; do
-            sleep 1
-          done
-
-          # Check if already authenticated
-          if tailscale status | grep -q "Logged out"; then
-            echo "Authenticating with authKeyFile..."
-            tailscale up --auth-key=${lib.escapeShellArg "file:${config.mine.tailscale.authKeyFile}"}
-          fi
-
-          echo "Ensuring flags are up to date..."
-          tailscale up ${lib.concatStringsSep " " config.services.tailscale.extraUpFlags}
-        '';
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-        };
-      };
-
-      # All containers benefit from syncing their Tailscale name from the cloud-init seed,
-      # preventing naming collisions (like -1 suffixes) and ensuring consistency.
-      tailscale-set-hostname = lib.mkIf config.boot.isContainer {
-        description = "Set system and Tailscale hostname from cloud-init seed";
-        after = [ "tailscale-autoconnect.service" "tailscaled.service" "cloud-final.service" ];
-        wants = [ "tailscale-autoconnect.service" ];
-        wantedBy = [ "multi-user.target" ];
+        partOf = [ "tailscaled.service" ];
+        wantedBy = [ "multi-user.target" "tailscaled.service" ];
         path = [ config.services.tailscale.package pkgs.hostname ];
-        script = ''
-          SEED="/var/lib/cloud/seed/nocloud/meta-data"
-          if [ -f "$SEED" ]; then
-            NAME=$(${pkgs.gnugrep}/bin/grep '^local-hostname:' "$SEED" | ${pkgs.coreutils}/bin/cut -d' ' -f2)
-            if [ -n "$NAME" ]; then
-              echo "Setting system and Tailscale hostname to $NAME"
-              hostname "$NAME"
-              tailscale set --hostname="$NAME"
-              exit 0
-            fi
-          fi
-          echo "WARNING: Could not read hostname from $SEED, skipping"
-        '';
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
+          ExecStart = "${session} up --config ${sessionConfig}";
+          TimeoutStartSec = 100;
+          Restart = "on-failure";
+          RestartSec = "5s";
         };
       };
     };
@@ -97,5 +75,6 @@
         };
       };
     };
-  };
+  }
+    (lib.mkIf (cfg.egress.exitNode != null) (import ./egress.nix { inherit config lib pkgs; }))];
 }

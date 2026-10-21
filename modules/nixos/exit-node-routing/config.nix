@@ -2,6 +2,14 @@
 
 let
   cfg = config.mine.exit-node-routing;
+  guardSettings = pkgs.writeText "vpn-exit-guard.json" (builtins.toJSON {
+    mode = "gateway";
+    underlayInterface = cfg.lanInterface;
+    wireguardInterface = cfg.wgInterface;
+    tailnetInterface = cfg.tailscaleInterface;
+    wireguardMark = cfg.wireguardTransportMark;
+    inherit (cfg) lanCidr;
+  });
 in
 lib.mkMerge [
   # Base WireGuard exit node configuration
@@ -22,6 +30,43 @@ lib.mkMerge [
     };
 
     environment.systemPackages = with pkgs; [ iperf nettools ];
+
+    # A separate hook still sees packets ACCEPTed by ts-forward. It is installed
+    # before interfaces/workloads and remains through daemon/tunnel shutdown.
+    systemd.services = {
+      vpn-exit-guard = {
+        description = "Fail-closed LAN/tailnet to WireGuard forwarding and local egress";
+        wantedBy = [ "sysinit.target" ];
+        wants = [ "network-pre.target" ];
+        before = [ "network-pre.target" "tailscaled.service" "wg-quick-${cfg.wgInterface}.service" ];
+        after = [ "systemd-modules-load.service" ];
+        unitConfig.DefaultDependencies = false;
+        path = [ pkgs.nftables ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${pkgs.python3}/bin/python3 ${../tailscale/egress_guard.py} --config ${guardSettings}";
+          CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
+          NoNewPrivileges = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          RestrictAddressFamilies = [ "AF_NETLINK" "AF_UNIX" ];
+          RestrictSUIDSGID = true;
+          MemoryMax = "128M";
+          TasksMax = 16;
+          TimeoutStartSec = 20;
+        };
+      };
+      "wg-quick-${cfg.wgInterface}" = {
+        requires = [ "vpn-exit-guard.service" ];
+        after = [ "vpn-exit-guard.service" ];
+      };
+    };
 
     networking = {
       defaultGateway = {
@@ -136,7 +181,8 @@ lib.mkMerge [
       # Wait for network stability
       # use iptables - nftables seems to have stability issues in LXC
       tailscaled = {
-        after = [ "network-online.target" ];
+        after = [ "network-online.target" "vpn-exit-guard.service" ];
+        requires = [ "vpn-exit-guard.service" ];
         wants = [ "network-online.target" ];
         environment = {
           TS_DEBUG_FIREWALL_MODE = "iptables";

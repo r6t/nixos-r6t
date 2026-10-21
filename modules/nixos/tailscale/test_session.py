@@ -1,0 +1,144 @@
+"""Session identity must be final before authentication."""
+
+# pylint: disable=missing-class-docstring,missing-function-docstring
+import importlib.util
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+SPEC = importlib.util.spec_from_file_location(
+    "session", Path(__file__).with_name("session.py")
+)
+session = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(session)
+
+
+class SessionTest(unittest.TestCase):
+    def test_first_authentication_has_seed_name_and_all_route_flags(self):
+        config = {
+            "hostname": "shared-image",
+            "seed": "/seed",
+            "auth_key_file": "/credential",
+            "flags": ["--accept-dns=false", "--advertise-exit-node"],
+        }
+        with (
+            patch.object(Path, "read_text", return_value="local-hostname: exit-one\n"),
+            patch.object(
+                session,
+                "status",
+                side_effect=[
+                    {"BackendState": "NeedsLogin"},
+                    {
+                        "BackendState": "Running",
+                        "Self": {"DNSName": "exit-one.example.ts.net."},
+                    },
+                ],
+            ),
+            patch.object(session.subprocess, "run") as run,
+        ):
+            session.enroll(config)
+        command = run.call_args.args[0]
+        self.assertIn("--hostname=exit-one", command)
+        self.assertIn("--auth-key=file:/credential", command)
+        self.assertIn("--advertise-exit-node", command)
+        self.assertEqual(run.call_args_list[0].args[0], ["hostname", "exit-one"])
+
+    def test_logout_failure_is_visible_after_bounded_retries(self):
+        with (
+            patch.object(session, "status", return_value={"BackendState": "Running"}),
+            patch.object(
+                session.subprocess,
+                "run",
+                side_effect=session.subprocess.TimeoutExpired("logout", 15),
+            ) as run,
+            patch.object(session.time, "sleep"),
+        ):
+            with self.assertRaises(session.subprocess.TimeoutExpired):
+                session.logout()
+        self.assertEqual(run.call_count, 3)
+
+    def test_named_exit_is_selected_only_after_cold_enrollment_has_a_peer_map(self):
+        peer = {
+            "ID": "exit-id",
+            "DNSName": "vpn-one.example.ts.net.",
+            "TailscaleIPs": ["100.64.0.2"],
+            "Online": True,
+            "ExitNodeOption": True,
+        }
+        joined = {
+            "BackendState": "Running",
+            "Self": {"DNSName": "client.example.ts.net."},
+        }
+        config = {
+            "hostname": "client",
+            "auth_key_file": "/credential",
+            "flags": ["--accept-dns=false", "--exit-node=vpn-one"],
+        }
+        states = [
+            {"BackendState": "NeedsLogin"},
+            joined,
+            {**joined, "Peer": {"peer": peer}},
+            {
+                **joined,
+                "Peer": {"peer": peer},
+                "ExitNodeStatus": {"ID": "exit-id", "Online": True},
+            },
+        ]
+
+        def command(args, **_kwargs):
+            if args[1] == "up":
+                self.assertNotIn("--exit-node=vpn-one", args)
+                self.assertIn("--hostname=client", args)
+
+        with (
+            patch.object(session, "status", side_effect=states),
+            patch.object(session.subprocess, "run", side_effect=command) as run,
+            patch.object(session.time, "sleep"),
+        ):
+            session.enroll(config)
+        self.assertTrue(
+            any("--exit-node=100.64.0.2" in call.args[0] for call in run.call_args_list)
+        )
+
+    def test_running_membership_update_preserves_exit_instead_of_resetting_prefs(self):
+        state = {
+            "BackendState": "Running",
+            "Self": {"DNSName": "client.example.ts.net."},
+        }
+        with (
+            patch.object(session, "status", return_value=state),
+            patch.object(session.subprocess, "run") as run,
+        ):
+            session.enroll(
+                {
+                    "hostname": "client",
+                    "flags": ["--accept-dns=false"],
+                    "managed_exit": True,
+                }
+            )
+        self.assertEqual(run.call_args.args[0][1], "set")
+        self.assertFalse(
+            any(flag.startswith("--exit-node=") for flag in run.call_args.args[0])
+        )
+
+    def test_suffix_is_not_canonical(self):
+        self.assertEqual(
+            session.canonical_name(
+                {
+                    "Self": {
+                        "HostName": "exit-one",
+                        "DNSName": "exit-one-1.example.ts.net.",
+                    }
+                }
+            ),
+            "exit-one-1",
+        )
+
+    def test_seed_rejects_shell_fragments(self):
+        with patch.object(Path, "read_text", return_value="local-hostname: x; bad\n"):
+            with self.assertRaises(ValueError):
+                session.instance_hostname({"hostname": "image", "seed": "/seed"})
+
+
+if __name__ == "__main__":
+    unittest.main()

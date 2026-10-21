@@ -4,10 +4,22 @@
   "tags": ["nixos", "network", "router"],
   "timezone": "browser",
   "schemaVersion": 38,
-  "version": 5,
+  "version": 6,
   "editable": true,
   "refresh": "30s",
   "links": [
+    {
+      "title": "LAN Client Investigation",
+      "url": "/d/r6-router-lan-clients",
+      "type": "link",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Tailnet & Mullvad Egress",
+      "url": "/d/r6-tailnet-egress",
+      "type": "link",
+      "icon": "dashboard"
+    },
     {
       "title": "Systems Health",
       "url": "/d/r6-nix-full",
@@ -41,15 +53,15 @@
         "current": {}
       },
       {
-        "name": "exit_node",
+        "name": "router_node",
         "type": "query",
         "datasource": "Prometheus",
-        "query": "label_values(wg_peer_transfer_rx_bytes, instance)",
+        "query": "label_values(node_uname_info{instance=\"$router\"}, nodename)",
+        "hide": 2,
         "refresh": 2,
         "sort": 1,
-        "includeAll": true,
-        "allValue": ".*",
-        "multi": true,
+        "includeAll": false,
+        "multi": false,
         "current": {}
       }
     ]
@@ -222,7 +234,7 @@
       "gridPos": { "x": 0, "y": 13, "w": 8, "h": 8 },
       "targets": [
         {
-          "expr": "sum by (domain) (count_over_time({unit=\"dnsmasq.service\", host=\"router\"} | regexp \"query\\\\[(?P<type>.*)\\\\] (?P<domain>.*) from\" [$__interval]))",
+          "expr": "sum by (domain) (count_over_time({unit=\"dnsmasq.service\", host=\"$router_node\"} | regexp \"query\\\\[(?P<type>.*)\\\\] (?P<domain>.*) from\" [$__interval]))",
           "legendFormat": "{{domain}}",
           "refId": "A"
         }
@@ -246,7 +258,7 @@
       "gridPos": { "x": 8, "y": 13, "w": 8, "h": 8 },
       "targets": [
         {
-          "expr": "sum by (client) (count_over_time({unit=\"dnsmasq.service\", host=\"router\"} | regexp \"from (?P<client>[0-9.]+)\" [$__interval]))",
+          "expr": "sum by (client) (count_over_time({unit=\"dnsmasq.service\", host=\"$router_node\"} | regexp \"from (?P<client>[0-9.]+)\" [$__interval]))",
           "legendFormat": "{{client}}",
           "refId": "A"
         }
@@ -270,7 +282,7 @@
       "gridPos": { "x": 16, "y": 13, "w": 8, "h": 8 },
       "targets": [
         {
-          "expr": "sum by (type) (count_over_time({unit=\"dnsmasq.service\", host=\"router\"} | regexp \"query\\\\[(?P<type>.*)\\\\] (?P<domain>.*) from\" [$__interval]))",
+          "expr": "sum by (type) (count_over_time({unit=\"dnsmasq.service\", host=\"$router_node\"} | regexp \"query\\\\[(?P<type>.*)\\\\] (?P<domain>.*) from\" [$__interval]))",
           "legendFormat": "{{type}}",
           "refId": "A"
         }
@@ -335,7 +347,7 @@
       "gridPos": { "x": 0, "y": 30, "w": 24, "h": 7 },
       "targets": [
         {
-          "expr": "{host=\"router\", unit=\"nftables\"} |~ \"WAN-INPUT-DROP|INVALID-PKT\"",
+          "expr": "{host=\"$router_node\", transport=\"kernel\"} |~ \"WAN-INPUT-DROP|INVALID-PKT\"",
           "refId": "A"
         }
       ],
