@@ -131,3 +131,10 @@ conntrack, early ACCEPT, marked daemon transport, route loss, Docker DNAT and
 exact-source backend ingress. These forwarding guards run before accounting's
 priority 50 hook; accounting never grants forwarding permission. Real enrollment,
 encrypted-path performance and service readiness still require operator rollout.
+
+For guarded exit clients with guest-local Docker bridges, declare
+`mine.tailscale.egress.localNetworks`. The egress guard reconciles priority-5100,
+protocol-195 rules that consult non-default main routes for those CIDRs before
+Tailscale's exit table. This preserves local database connectivity without
+allowing an underlay default route. The namespace test covers IPv4/IPv6 bridge
+capture, exception idempotency/removal and continued exit routing.

@@ -15,6 +15,102 @@ def interface_name(value):
     return value
 
 
+def local_routes(networks, ip_command="ip", run_command=None):
+    """Keep guest-local bridges reachable without enabling shared-LAN access.
+
+    These narrowly scoped rules precede Tailscale's table 52 lookup, suppress
+    main-table defaults, and leave the persistent underlay drop rules intact.
+    Only rules at our reserved priority AND protocol are reconciled.
+    """
+    desired = {4: set(), 6: set()}
+    for value in networks:
+        network = ipaddress.ip_network(value, strict=True)
+        if network.prefixlen == 0:
+            raise ValueError("A local-network exception cannot be a default route")
+        desired[network.version].add(str(network))
+    runner = run_command or subprocess.run
+    added = removed = 0
+    for family in (4, 6):
+        base = [ip_command, f"-{family}"]
+        result = runner(
+            [*base, "-j", "rule", "show"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+        owned = []
+        for rule in json.loads(result.stdout):
+            if rule.get("priority") != 5100 or str(rule.get("protocol")) != "195":
+                continue
+            if (
+                str(rule.get("table")) not in ("main", "254")
+                or rule.get("suppress_prefixlen") != 0
+            ):
+                raise RuntimeError(
+                    "Reserved local-route rule has unexpected routing policy"
+                )
+            address = rule.get("dst", "all")
+            if address == "all":
+                address = "0.0.0.0/0" if family == 4 else "::/0"
+            elif "/" not in address:
+                address += f"/{rule.get('dstlen', 32 if family == 4 else 128)}"
+            owned.append(str(ipaddress.ip_network(address, strict=False)))
+        for network in sorted(desired[family] - set(owned)):
+            runner(
+                [
+                    *base,
+                    "rule",
+                    "add",
+                    "priority",
+                    "5100",
+                    "protocol",
+                    "195",
+                    "to",
+                    network,
+                    "lookup",
+                    "main",
+                    "suppress_prefixlength",
+                    "0",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            )
+            added += 1
+        for network in owned:
+            if network in desired[family]:
+                continue
+            runner(
+                [
+                    *base,
+                    "rule",
+                    "del",
+                    "priority",
+                    "5100",
+                    "protocol",
+                    "195",
+                    "to",
+                    network,
+                    "lookup",
+                    "main",
+                    "suppress_prefixlength",
+                    "0",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            )
+            removed += 1
+    return {
+        "local_networks": sorted(desired[4] | desired[6]),
+        "added": added,
+        "removed": removed,
+    }
+
+
 def guard_rules(config):  # pylint: disable=too-many-locals
     """Forward guards run after iptables but before accounting priority 50."""
     mode = config["mode"]
@@ -115,14 +211,33 @@ def install(config):
         check=True,
         timeout=10,
     )
+    if config["mode"] == "client":
+        local_routes(config.get("localNetworks", []))
 
 
 def main():
     """There is intentionally no automatic shutdown removal of these guards."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", required=True)
+    parser.add_argument("--config")
+    parser.add_argument("--local-routes-only", action="store_true")
+    parser.add_argument("--network", action="append", default=[])
+    parser.add_argument("--ip-command", default="ip")
     args = parser.parse_args()
-    install(json.loads(Path(args.config).read_text(encoding="utf-8")))
+    if args.local_routes_only:
+        networks = (
+            json.loads(Path(args.config).read_text(encoding="utf-8")).get(
+                "localNetworks", []
+            )
+            if args.config
+            else args.network
+        )
+        print(json.dumps(local_routes(networks, args.ip_command)))
+    else:
+        if not args.config or args.network:
+            parser.error(
+                "Guard installation requires --config; --network is for local-routes-only"
+            )
+        install(json.loads(Path(args.config).read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

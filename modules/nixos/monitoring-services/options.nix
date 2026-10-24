@@ -12,6 +12,18 @@
     };
 
     grafana = {
+      datasourceUids = {
+        prometheus = lib.mkOption {
+          type = lib.types.str;
+          default = "prometheus";
+          description = "Provisioned Prometheus UID. Retain an existing installation's UID to preserve dashboards and avoid unsupported UID changes during provisioning.";
+        };
+        loki = lib.mkOption {
+          type = lib.types.str;
+          default = "loki";
+          description = "Provisioned Loki UID. Use the existing installation's UID when adopting an existing Grafana database.";
+        };
+      };
       networkDashboards = {
         enable = lib.mkEnableOption "provision network investigation dashboards";
         routerTitle = lib.mkOption { type = lib.types.str; default = "Router / LAN Clients"; };

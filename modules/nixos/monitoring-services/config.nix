@@ -5,6 +5,7 @@ let
   networkDashboards = import ./grafana/network-dashboards.nix {
     inherit lib;
     settings = cfg.grafana.networkDashboards;
+    datasourceUids = cfg.grafana.datasourceUids;
   };
   networkDashboardDir = pkgs.linkFarm "network-dashboards" (lib.mapAttrsToList
     (name: value: { name = "${name}.json"; path = pkgs.writeText "${name}.json" (builtins.toJSON value); })
@@ -71,14 +72,14 @@ in
         datasources.settings.datasources = [
           {
             name = "Prometheus";
-            uid = "prometheus";
+            uid = cfg.grafana.datasourceUids.prometheus;
             type = "prometheus";
             url = "http://127.0.0.1:${toString cfg.prometheus.httpPort}";
             isDefault = true;
           }
           {
             name = "Loki";
-            uid = "loki";
+            uid = cfg.grafana.datasourceUids.loki;
             type = "loki";
             url = "http://127.0.0.1:${toString cfg.loki.httpListenPort}";
             jsonData.httpHeaderName1 = "X-Scope-OrgID";

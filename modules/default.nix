@@ -55,6 +55,7 @@ let
     "fzf"
     "home-router"
     "immich"
+    "immich-public-proxy"
     "incus"
     "iperf"
     "jellyfin"

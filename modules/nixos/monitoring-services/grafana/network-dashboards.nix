@@ -1,8 +1,8 @@
-{ lib, settings }:
+{ lib, settings, datasourceUids ? { prometheus = "prometheus"; loki = "loki"; } }:
 let
   colors = (import ../../../lib/palette.nix).hex;
-  prom = { type = "prometheus"; uid = "prometheus"; };
-  loki = { type = "loki"; uid = "loki"; };
+  prom = { type = "prometheus"; uid = datasourceUids.prometheus; };
+  loki = { type = "loki"; uid = datasourceUids.loki; };
   target = index: value: {
     refId = builtins.elemAt [ "A" "B" "C" "D" "E" "F" "G" "H" ] index;
     expr = if builtins.isString value then value else value.expr;

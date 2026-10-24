@@ -33,50 +33,57 @@ in
     { assertion = !(lib.any (lib.hasPrefix "--exit-node=") config.services.tailscale.extraUpFlags); message = "Use mine.tailscale.egress.exitNode for required workloads"; }
   ];
   services.tailscale.useRoutingFeatures = lib.mkDefault "client";
-  systemd.services = {
-    tailnet-egress-guard = {
-      description = "Persistent fail-closed workload egress and backend ingress";
-      wantedBy = [ "sysinit.target" ];
-      wants = [ "network-pre.target" ];
-      before = [ "network-pre.target" "tailscaled.service" "docker.service" ];
-      after = [ "systemd-modules-load.service" ];
-      unitConfig.DefaultDependencies = false;
-      path = [ pkgs.nftables ];
-      serviceConfig = bounded // {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
-        ExecStart = "${pkgs.python3}/bin/python3 ${./egress_guard.py} --config ${settings}";
-      };
-      # No ExecStop: logout, daemon failure, and shutdown must retain the guard.
+  systemd = {
+    # networkd starts after the early guard and otherwise removes its owned bridge
+    # policy rules as foreign. Routing-policy ownership stays with this guard.
+    network.config.networkConfig = lib.mkIf (cfg.localNetworks != [ ]) {
+      ManageForeignRoutingPolicyRules = false;
     };
-    tailscaled = { requires = [ guard ]; after = [ guard ]; };
-    tailnet-exit-reconcile = {
-      description = "Follow the required canonical exit across ephemeral replacements";
-      wantedBy = [ "multi-user.target" ];
+    services = {
+      tailnet-egress-guard = {
+        description = "Persistent fail-closed workload egress and backend ingress";
+        wantedBy = [ "sysinit.target" ];
+        wants = [ "network-pre.target" ];
+        before = [ "network-pre.target" "tailscaled.service" "docker.service" ];
+        after = [ "systemd-modules-load.service" ];
+        unitConfig.DefaultDependencies = false;
+        path = [ pkgs.nftables pkgs.iproute2 ];
+        serviceConfig = bounded // {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
+          ExecStart = "${pkgs.python3}/bin/python3 ${./egress_guard.py} --config ${settings}";
+        };
+        # No ExecStop: logout, daemon failure, and shutdown must retain the guard.
+      };
+      tailscaled = { requires = [ guard ]; after = [ guard ]; };
+      tailnet-exit-reconcile = {
+        description = "Follow the required canonical exit across ephemeral replacements";
+        wantedBy = [ "multi-user.target" ];
+        requires = [ guard ];
+        wants = [ "tailscale-autoconnect.service" ];
+        after = [ guard "tailscale-autoconnect.service" ];
+        path = [ config.services.tailscale.package ];
+        serviceConfig = bounded // {
+          Type = "oneshot";
+          RuntimeDirectory = "tailnet-egress";
+          RuntimeDirectoryPreserve = true;
+          CapabilityBoundingSet = "";
+          ExecStart = "${pkgs.python3}/bin/python3 ${./required_exit.py} --config ${settings} --status-file /run/tailnet-egress/status.json";
+        };
+      };
+    } // lib.genAttrs cfg.workloadUnits (_: {
       requires = [ guard ];
-      wants = [ "tailscale-autoconnect.service" ];
-      after = [ guard "tailscale-autoconnect.service" ];
-      path = [ config.services.tailscale.package ];
-      serviceConfig = bounded // {
-        Type = "oneshot";
-        RuntimeDirectory = "tailnet-egress";
-        RuntimeDirectoryPreserve = true;
-        CapabilityBoundingSet = "";
-        ExecStart = "${pkgs.python3}/bin/python3 ${./required_exit.py} --config ${settings} --status-file /run/tailnet-egress/status.json";
+      wants = [ reconcile ];
+      after = [ guard reconcile ];
+    });
+    timers.tailnet-exit-reconcile = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "30s";
+        OnUnitInactiveSec = "${toString cfg.reconcileInterval}s";
+        AccuracySec = "1s";
       };
-    };
-  } // lib.genAttrs cfg.workloadUnits (_: {
-    requires = [ guard ];
-    wants = [ reconcile ];
-    after = [ guard reconcile ];
-  });
-  systemd.timers.tailnet-exit-reconcile = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnBootSec = "30s";
-      OnUnitInactiveSec = "${toString cfg.reconcileInterval}s";
-      AccuracySec = "1s";
     };
   };
 }

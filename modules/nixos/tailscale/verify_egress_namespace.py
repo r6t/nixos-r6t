@@ -281,6 +281,33 @@ table ip6 published {
         route(6, "fd23:8::2/128", "fd7a:115c:a1e0::2")
         probe(None, "203.0.113.2")
         probe(docker, "fd23:8::2")
+        # Reproduce a real exit-node policy: table 52 otherwise captures the
+        # connected database bridge as well as the internet default route.
+        for family, gateway in ((4, "100.64.0.2"), (6, "fd7a:115c:a1e0::2")):
+            base = ("ip",) + (("-6",) if family == 6 else ())
+            run(*base, "route", "add", "table", "52", "default", "via", gateway)
+            run(*base, "rule", "add", "priority", "5270", "lookup", "52")
+        probe(None, "172.20.0.2", allowed=False)
+        probe(None, "fd23:4::2", allowed=False)
+        local = {**client, "localNetworks": ["172.20.0.0/24", "fd23:4::/64"]}
+        guard["local_routes"](local["localNetworks"])
+        probe(None, "172.20.0.2")
+        probe(None, "fd23:4::2")
+        probe(None, "203.0.113.2")
+        probe(None, "fd23:8::2")
+        assert guard["local_routes"](local["localNetworks"])["added"] == 0
+        # Non-default-only lookup cannot create an underlay internet fallback.
+        assert (
+            json.loads(run("ip", "-j", "route", "get", "203.0.113.2"))[0]["dev"]
+            == "tailscale0"
+        )
+        guard["local_routes"]([])  # Removing the declaration removes owned rules.
+        for family in (4, 6):
+            base = ("ip",) + (("-6",) if family == 6 else ())
+            rows = json.loads(run(*base, "-j", "rule", "show"))
+            assert not any(str(row.get("protocol")) == "195" for row in rows)
+            run(*base, "rule", "del", "priority", "5270", "lookup", "52")
+            run(*base, "route", "flush", "table", "52")
         # A forwarded socket's forged bypass mark must never pass the guard.
         run(
             "nft",
@@ -352,7 +379,7 @@ table ip6 published {
         print(
             "PASS: IPv4/IPv6 client and gateway fail-closed guards, existing conntrack, "
             "early ACCEPT, daemon/WireGuard marks, route loss, Docker forwarding/DNAT, "
-            "Crown-only backends, atomic reload"
+            "Crown-only backends, connected-bridge exit exceptions, atomic reload"
         )
     finally:
         for child in reversed(children):

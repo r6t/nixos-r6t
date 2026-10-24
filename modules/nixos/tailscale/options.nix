@@ -45,6 +45,11 @@
         description = "Required canonical exit for guarded workloads. Null leaves this role disabled (e.g. monitoring or exit servers).";
       };
       underlayInterface = lib.mkOption { type = lib.types.str; default = "eth0"; };
+      localNetworks = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Guest-local CIDRs, such as a Docker bridge, that need connected main-table routes before the exit route. Default routes remain suppressed; the underlay guard still applies. Reserves rule priority 5100/protocol 195.";
+      };
       backendPorts = lib.mkOption { type = lib.types.listOf lib.types.port; default = [ ]; };
       ingressAddresses = lib.mkOption {
         type = lib.types.listOf lib.types.str;

@@ -1,4 +1,4 @@
-{ lib, config, ... }:
+{ lib, config, pkgs, ... }:
 
 let
   cfg = config.mine.alloy;
@@ -76,6 +76,9 @@ in
   };
 
   systemd.services.alloy = {
+    # Alloy dlopens libsystemd. Its packaged minimal library omits journal
+    # compression support and silently sees compressed journals as empty.
+    environment.LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.systemd ];
     serviceConfig = lib.mkMerge [
       (lib.mkIf cfg.syslogListen {
         AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
