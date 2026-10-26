@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import peer_firewall
-from peer_firewall import peer_addresses, rules
 from prepare_gateway import read_tokens
+from tailscale import peer_firewall
+from tailscale.peer_firewall import peer_addresses, rules
 
 
 class SharingSecurityTest(unittest.TestCase):

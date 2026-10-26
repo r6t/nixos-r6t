@@ -3,6 +3,9 @@
 let
   cfg = config.mine.immich-public-proxy;
   bounded = import ./hardening.nix;
+  peerSets = import ./address-sets.nix { inherit lib; addresses = cfg.backendAddresses; };
+  interfaceMatch = lib.optionalString (cfg.networkInterface != null)
+    ''oifname "${cfg.networkInterface}" '';
   gatewayConfig = pkgs.writeText "ipp-gateway.conf" ''
     daemon off;
     pid /run/ipp-gateway/nginx.pid;
@@ -66,7 +69,7 @@ in
 {
   system.build.ippGatewayConfig = gatewayConfig;
   assertions = [
-    { assertion = config.services.tailscale.enable; message = "IPP Funnel requires Tailscale"; }
+    { assertion = cfg.networkInterface != null; message = "IPP requires an explicit trusted networkInterface or a network adapter"; }
     { assertion = !lib.hasPrefix "/nix/store/" cfg.originSecretFile; message = "IPP origin tokens must remain runtime secrets"; }
     { assertion = !config.networking.nftables.flushRuleset; message = "IPP requires table-scoped firewall reloads"; }
   ];
@@ -74,7 +77,7 @@ in
   services.immich-public-proxy = {
     enable = true;
     inherit (cfg) package port;
-    immichUrl = "http://${cfg.backendPeer}:${toString cfg.backendPort}";
+    inherit (cfg) immichUrl;
     openFirewall = false;
     settings = lib.recursiveUpdate
       {
@@ -102,11 +105,17 @@ in
 
   networking.nftables = {
     enable = true;
+    # The sandbox has no service accounts; normalize only the build-check copy.
+    preCheckRuleset = ''
+      sed -i \
+        -e 's/meta skuid "ipp"/meta skuid 0/g' \
+        -e 's/meta skuid "ipp-gateway"/meta skuid 0/g' \
+        ruleset.conf
+    '';
     tables.ipp_origin = {
       family = "inet";
       content = ''
-        set peer4 { type ipv4_addr; }
-        set peer6 { type ipv6_addr; }
+        ${peerSets}
         chain local_listeners {
           type filter hook input priority 20; policy accept;
           iifname != "lo" tcp dport { ${toString cfg.port}, ${toString cfg.gatewayPort} } drop
@@ -115,8 +124,8 @@ in
           type filter hook output priority 20; policy accept;
           meta skuid "ipp" ct direction reply accept
           meta skuid "ipp" oifname "lo" ip daddr 127.0.0.1 meta l4proto { tcp, udp } th dport 53 accept
-          meta skuid "ipp" oifname "tailscale0" ip daddr @peer4 tcp dport ${toString cfg.backendPort} accept
-          meta skuid "ipp" oifname "tailscale0" ip6 daddr @peer6 tcp dport ${toString cfg.backendPort} accept
+          meta skuid "ipp" ${interfaceMatch}ip daddr @peer4 tcp dport ${toString cfg.backendPort} accept
+          meta skuid "ipp" ${interfaceMatch}ip6 daddr @peer6 tcp dport ${toString cfg.backendPort} accept
           meta skuid "ipp" drop
           meta skuid "ipp-gateway" ct direction reply accept
           meta skuid "ipp-gateway" oifname "lo" ip daddr 127.0.0.1 tcp dport ${toString cfg.port} accept
@@ -130,8 +139,7 @@ in
     services = {
       immich-public-proxy = {
         requires = [ "nftables.service" ];
-        wants = [ "ipp-peer.service" ];
-        after = [ "nftables.service" "ipp-peer.service" ];
+        after = [ "nftables.service" ];
         environment.PUBLIC_BASE_URL = cfg.publicUrl;
         serviceConfig = bounded // {
           MemoryMax = "384M";
@@ -140,17 +148,12 @@ in
           InaccessiblePaths = bounded.InaccessiblePaths ++ [ "-/run/ipp-gateway" "-/etc/immich-public-proxy" cfg.originSecretFile ];
         };
       };
-      ipp-peer = import ./peer-service.nix {
-        inherit config pkgs;
-        peer = cfg.backendPeer;
-        table = "ipp_origin";
-      };
       ipp-gateway = {
         description = "Loopback-only authenticated Immich sharing ingress";
         wantedBy = [ "multi-user.target" ];
         requires = [ "nftables.service" "immich-public-proxy.service" ];
         after = [ "nftables.service" "immich-public-proxy.service" ];
-        unitConfig.ConditionPathExists = cfg.funnelEnableFile;
+        unitConfig.ConditionPathExists = cfg.ingressEnableFile;
         serviceConfig = bounded // {
           User = "ipp-gateway";
           Group = "ipp-gateway";
@@ -167,34 +170,6 @@ in
           TasksMax = 16;
         };
       };
-      ipp-funnel = {
-        description = "Public Tailscale Funnel to the authenticated IPP gateway";
-        wantedBy = [ "multi-user.target" "tailscaled.service" ];
-        partOf = [ "tailscaled.service" ];
-        requires = [ "ipp-gateway.service" "tailscaled.service" ];
-        wants = [ "tailscale-autoconnect.service" ];
-        after = [ "ipp-gateway.service" "tailscaled.service" "tailscale-autoconnect.service" ];
-        unitConfig.ConditionPathExists = cfg.funnelEnableFile;
-        serviceConfig = {
-          # Foreground Funnel is scoped to this process, not a durable --bg
-          # configuration that could resume before the runtime marker is checked.
-          Type = "simple";
-          ExecStartPre = "-${config.services.tailscale.package}/bin/tailscale funnel --https=443 off";
-          ExecStart = "${config.services.tailscale.package}/bin/tailscale funnel --yes --https=443 http://127.0.0.1:${toString cfg.gatewayPort}";
-          TimeoutStartSec = 30;
-          Restart = "on-failure";
-          RestartSec = 15;
-          NoNewPrivileges = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          PrivateTmp = true;
-          RestrictAddressFamilies = [ "AF_UNIX" ];
-        };
-      };
-    };
-    timers.ipp-peer = {
-      wantedBy = [ "timers.target" ];
-      timerConfig = { OnBootSec = "5s"; OnUnitInactiveSec = "5s"; AccuracySec = "1s"; };
     };
   };
 }

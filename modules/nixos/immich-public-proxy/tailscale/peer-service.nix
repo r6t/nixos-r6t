@@ -1,9 +1,8 @@
 { pkgs, config, peer, table, tag ? null }:
 {
-  description = "Reconcile the exact private Immich sharing peer";
+  description = "Reconcile the exact Tailscale Immich sharing peer";
   wantedBy = [ "multi-user.target" ];
   requires = [ "nftables.service" ];
-  wants = [ "tailscaled.service" ];
   after = [ "nftables.service" "tailscaled.service" ];
   path = [ pkgs.nftables config.services.tailscale.package ];
   serviceConfig = {

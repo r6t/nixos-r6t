@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from required_exit import select_exit
+from required_exit import read_status, select_exit
 
 
 def instance_hostname(config):
@@ -28,21 +28,7 @@ def instance_hostname(config):
 
 def status(include_peers=False):
     """The CLI returns status 1 for legitimate unauthenticated states."""
-    result = subprocess.run(
-        [
-            "tailscale",
-            "status",
-            "--json",
-            f"--peers={'true' if include_peers else 'false'}",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=5,
-    )
-    if result.returncode not in (0, 1) or not result.stdout.strip().startswith("{"):
-        raise RuntimeError("Cannot read Tailscale backend state")
-    return json.loads(result.stdout)
+    return read_status(f"--peers={'true' if include_peers else 'false'}")
 
 
 def canonical_name(state):
@@ -70,6 +56,22 @@ def enrollment_flags(config, name):
     return flags, legacy_exit
 
 
+def running_flags(flags, state):
+    """Tags belong to the enrolled identity, not mutable `tailscale set` prefs."""
+    mutable = []
+    for flag in flags:
+        if flag.startswith("--advertise-tags="):
+            expected = {tag.lower() for tag in flag.split("=", 1)[1].split(",") if tag}
+            actual = set((state.get("Self") or {}).get("Tags") or [])
+            if expected != actual:
+                raise ValueError(
+                    "Running Tailscale tags differ; explicit reauthentication is required"
+                )
+        else:
+            mutable.append(flag)
+    return mutable
+
+
 def enroll(config, timeout=90):
     """Join with the final name, then resolve any legacy named exit from its netmap."""
     name = instance_hostname(config)
@@ -86,6 +88,7 @@ def enroll(config, timeout=90):
                 raise RuntimeError("Tailscale daemon did not become ready") from None
             time.sleep(1)
     running = state.get("BackendState") == "Running"
+    flags = running_flags(flags, state) if running else flags
     command = ["tailscale", "set" if running else "up", f"--hostname={name}", *flags]
     if not running:
         command.append(f"--auth-key=file:{config['auth_key_file']}")

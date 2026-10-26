@@ -1,8 +1,11 @@
-{ config, pkgs }:
+{ config, lib, pkgs }:
 
 let
   cfg = config.mine.immich-public-proxy.backend;
   bounded = import ./hardening.nix;
+  peerSets = import ./address-sets.nix { inherit lib; addresses = cfg.allowedAddresses; };
+  interfaceMatch = lib.optionalString (config.mine.immich-public-proxy.networkInterface != null)
+    ''iifname "${config.mine.immich-public-proxy.networkInterface}" '';
   backendConfig = pkgs.writeText "immich-share-api.conf" ''
     daemon off;
     pid /run/immich-share-api/nginx.pid;
@@ -62,7 +65,7 @@ in
 {
   system.build.immichShareBackendConfig = backendConfig;
   assertions = [
-    { assertion = config.services.tailscale.enable; message = "The share-only backend requires Tailscale"; }
+    { assertion = config.mine.immich-public-proxy.networkInterface != null; message = "The share API requires an explicit trusted networkInterface or a network adapter"; }
     { assertion = cfg.port != cfg.immichPort; message = "The share-only and full Immich listeners must use distinct ports"; }
     { assertion = !config.networking.nftables.flushRuleset; message = "The share-only backend requires table-scoped firewall reloads"; }
   ];
@@ -72,16 +75,19 @@ in
   };
   networking.nftables = {
     enable = true;
+    # Runtime rules retain the username; only the sandbox check needs a number.
+    preCheckRuleset = ''
+      sed -i 's/meta skuid "immich-share-api"/meta skuid 0/g' ruleset.conf
+    '';
     tables.immich_share_backend = {
       family = "inet";
       content = ''
-        set peer4 { type ipv4_addr; }
-        set peer6 { type ipv6_addr; }
+        ${peerSets}
         chain private_ingress {
           type filter hook input priority 20; policy accept;
           tcp dport ${toString cfg.port} iifname "lo" accept
-          tcp dport ${toString cfg.port} iifname "tailscale0" ip saddr @peer4 accept
-          tcp dport ${toString cfg.port} iifname "tailscale0" ip6 saddr @peer6 accept
+          tcp dport ${toString cfg.port} ${interfaceMatch}ip saddr @peer4 accept
+          tcp dport ${toString cfg.port} ${interfaceMatch}ip6 saddr @peer6 accept
           tcp dport ${toString cfg.port} drop
         }
         chain backend_egress {
@@ -95,18 +101,12 @@ in
   };
   systemd = {
     services = {
-      immich-share-peer = import ./peer-service.nix {
-        inherit config pkgs;
-        peer = cfg.allowedPeer;
-        tag = cfg.allowedTag;
-        table = "immich_share_backend";
-      };
       immich-share-api = {
         description = "Private share-only Immich API for the isolated public proxy";
         wantedBy = [ "multi-user.target" ];
         requires = [ "nftables.service" ];
-        wants = [ "immich-server.service" "immich-share-peer.service" ];
-        after = [ "nftables.service" "immich-server.service" "immich-share-peer.service" ];
+        wants = [ "immich-server.service" ];
+        after = [ "nftables.service" "immich-server.service" ];
         serviceConfig = bounded // {
           User = "immich-share-api";
           Group = "immich-share-api";
@@ -121,10 +121,6 @@ in
           TasksMax = 16;
         };
       };
-    };
-    timers.immich-share-peer = {
-      wantedBy = [ "timers.target" ];
-      timerConfig = { OnBootSec = "5s"; OnUnitInactiveSec = "5s"; AccuracySec = "1s"; };
     };
   };
 }

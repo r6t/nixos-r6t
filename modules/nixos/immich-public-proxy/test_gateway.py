@@ -11,6 +11,7 @@ import http.client
 import http.server
 import json
 import os
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -76,9 +77,12 @@ class GatewayIntegrationTest(unittest.TestCase):
             modules = [ {module} {{
               boot.isContainer = true;
               system.stateVersion = "26.05";
-              services.tailscale.enable = true;
               mine.immich-public-proxy = {{
                 enable = true;
+                immichUrl = "http://127.0.0.1:{cls.upstream_port}";
+                backendPort = {cls.upstream_port};
+                backendAddresses = [ "127.0.0.1" "::1" ];
+                networkInterface = "lo";
                 publicUrl = "https://photos.example.com";
                 originSecretFile = "/run/test-origin-secret";
                 gatewayPort = {cls.gateway_port};
@@ -87,12 +91,22 @@ class GatewayIntegrationTest(unittest.TestCase):
                   enable = true;
                   port = {cls.backend_port};
                   immichPort = {cls.upstream_port};
+                  allowedAddresses = [ "127.0.0.1" "::1" ];
                 }};
               }};
             }} ];
-          }}; in {{
+          }};
+          firewall = builtins.elemAt e.config.systemd.services.nftables.serviceConfig.ExecStart 1;
+          in {{
             gateway = e.config.system.build.ippGatewayConfig.text;
             backend = e.config.system.build.immichShareBackendConfig.text;
+            firewall = firewall.text;
+            firewallCheck = firewall.checkPhase;
+            preCheck = e.config.networking.nftables.preCheckRuleset;
+            tailscaleEnabled = e.config.services.tailscale.enable;
+            hasPublisher = e.config.systemd.services ? ipp-funnel;
+            hasDiscovery = e.config.systemd.services ? ipp-peer;
+            systemDerivation = e.config.system.build.toplevel.drvPath;
           }}
         """
         result = subprocess.run(
@@ -197,6 +211,55 @@ class GatewayIntegrationTest(unittest.TestCase):
             )
             self.assertEqual(status, 200 if token in ("a" * 64, "b" * 64) else 404)
             self.assertIn("no-store", response_headers["Cache-Control"])
+
+    def test_static_peer_mode_has_no_tailscale_dependency(self):
+        self.assertFalse(self.configurations["tailscaleEnabled"])
+        self.assertFalse(self.configurations["hasPublisher"])
+        self.assertFalse(self.configurations["hasDiscovery"])
+        firewall = self.configurations["firewall"]
+        self.assertIn("elements = { 127.0.0.1 }", firewall)
+        self.assertIn("elements = { ::1 }", firewall)
+        self.assertNotIn("tailscale", firewall)
+
+    def test_firewall_build_check_does_not_require_service_accounts(self):
+        runtime = self.configurations["firewall"]
+        pre_check = self.configurations["preCheck"]
+        self.assertTrue(pre_check.strip())
+        self.assertIn(pre_check, self.configurations["firewallCheck"])
+        users = ("ipp", "ipp-gateway", "immich-share-api")
+        for user in users:
+            self.assertIn(f'meta skuid "{user}"', runtime)
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory) / "runtime.nft"
+            check = Path(directory) / "ruleset.conf"
+            original.write_text(runtime, encoding="utf-8")
+            # Deletion includes are generated dependencies, not the UID rules
+            # under test. The kernel syntax check needs only the tables here.
+            check.write_text(
+                "\n".join(
+                    line
+                    for line in runtime.splitlines()
+                    if not line.startswith("include ")
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            subprocess.run(
+                ["bash", "-e", "-c", pre_check], cwd=directory, check=True, timeout=10
+            )
+            for user in users:
+                self.assertNotIn(
+                    f'meta skuid "{user}"', check.read_text(encoding="utf-8")
+                )
+            self.assertEqual(original.read_text(encoding="utf-8"), runtime)
+            nft = os.environ.get("NFT_BINARY")
+            if nft and shutil.which("unshare"):
+                subprocess.run(
+                    ["unshare", "-Urn", nft, "--check", "--file", str(check)],
+                    check=True,
+                    capture_output=True,
+                    timeout=10,
+                )
 
     def test_partial_media_remains_uncached_and_secret_is_not_forwarded(self):
         status, headers, body = self.request(

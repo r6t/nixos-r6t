@@ -10,10 +10,10 @@ import time
 from pathlib import Path
 
 
-def read_status():
+def read_status(*flags):
     """Only public node metadata is read; preferences may contain private keys."""
     result = subprocess.run(
-        ["tailscale", "status", "--json"],
+        ["tailscale", "status", "--json", *flags],
         capture_output=True,
         text=True,
         check=False,

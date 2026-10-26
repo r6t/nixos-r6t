@@ -6,6 +6,8 @@ The remote command is unprivileged and changes only its new network namespaces.
 
 # Children deliberately live across several test phases and are reaped in finally.
 # pylint: disable=consider-using-with,too-many-locals,too-many-statements
+# The SSH payload deliberately carries its own namespace and packet harness.
+# pylint: disable=duplicate-code
 
 import argparse
 import json

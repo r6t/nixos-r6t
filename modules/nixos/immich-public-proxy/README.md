@@ -1,63 +1,52 @@
-# Isolated Immich public sharing
+# Immich public sharing
 
-`mine.immich-public-proxy` provides a native IPP v4 service behind a loopback-only
-authenticated nginx gateway and a systemd-managed, foreground Tailscale Funnel.
-`mine.immich-public-proxy.backend` provides the matching private share-only API
-gateway on the Immich host. Neither role needs an Immich API key.
-
-Example origin guest:
+The core module runs native IPP, a loopback origin-token gateway, and a private
+share-only Immich API listener. It uses explicit peer address sets and a trusted
+interface; no overlay daemon or provider identity is required.
 
 ```nix
 {
   mine.immich-public-proxy = {
     enable = true;
     publicUrl = "https://photos.example.com";
+    immichUrl = "http://photo-backend:2284";
     originSecretFile = "/etc/photo-sharing/origin-secrets";
-    funnelEnableFile = "/etc/photo-sharing/enable-funnel";
-    backendPeer = "immich";
+    networkInterface = "wg0";
+    backendAddresses = [ "10.50.0.2" ];
   };
 }
 ```
 
-Configure Tailscale separately, with a dedicated tagged identity and durable
-state. Runtime origin tokens are one or two 64-character lowercase hexadecimal
-values, one per line. Two values allow rotation while CloudFront deploys a new
-origin header. Both the gateway and Funnel start only while the enable marker
-exists. Stop both services when removing that marker from an active guest.
+On the backend, enable `backend.enable` and supply `backend.allowedAddresses`.
+Empty address sets deny peer access. The core service UID cannot initiate
+connections outside its backend set/port and local DNS. `backendPort` must match
+the port in `immichUrl`. The publisher must supply `X-Origin-Verify` over HTTPS.
 
-The backend role defaults to port 2284 and accepts only canonical
-`immich-public-proxy` with `tag:immich-public-proxy`. It serves only the API reads
-and shared-link password login used by the pinned viewer. The existing full
-Immich port remains independently protected. Peer address sets refresh atomically
-every five seconds and start empty. Names are matched against the local tailnet
-suffix, never against a user-editable display name or a suffixed registration.
+## Today's Tailscale adapter
 
-Both roles require nftables with table-scoped reloads. The proxy service UID is
-allowed only local DNS and the private backend peer/port; listeners are denied
-on non-loopback interfaces even when `tailscale0` is otherwise trusted. The
-backend strips privileged authentication and HTTP method-override headers.
+Set `tailscale.enable = true` on both hosts instead of static address lists. The
+adapter maintains authenticated peer sets, adds credential isolation, and runs
+foreground Funnel on the proxy. Configure the Tailscale daemon/enrollment
+separately. `tailscale.funnel.enable = false` retains discovery without publishing.
 
-The package is pinned in `pkgs/immich-public-proxy/package.nix`. Its wrapper binds
-IPP to IPv4 loopback and redacts credentials from upstream diagnostics. The
-upload workspace is not installed. Configuration defaults disable slug links,
-uploads, page caching, and full-resolution image delivery. Image downloads
-follow the Immich share's permission at preview quality; `settings` can adjust
-upstream display/download preferences.
+The adapter defaults to backend peer `immich` and proxy peer/tag
+`immich-public-proxy` / `tag:immich-public-proxy`. Keep the public guest's enrollment
+credential scoped to that identity. Tailscale status parsing, naming, and address
+ranges live under `tailscale/`; the application and nftables policy stay separate.
 
-The origin must be accessed over HTTPS by a CDN that inserts `X-Origin-Verify`.
-Disable CDN caching and override browser cache headers for all share-dependent
-responses. Origin authentication does not replace Immich's per-share checks.
+The gateway and publisher require `ingressEnableFile`. Removing the marker must
+be accompanied by stopping both active services. Runtime origin tokens are one
+or two lowercase 64-hex values, one per line; two allow rolling rotation.
+Share-dependent responses must remain uncached at the publisher and browser.
 
-## Verification
+## Checks
 
 ```fish
 python3 -B -m unittest discover -s modules/nixos/immich-public-proxy -p 'test_*.py'
 node --test pkgs/immich-public-proxy/redact.test.cjs
 ```
 
-Set `NIXPKGS_PATH` to an already-fetched nixpkgs source and `NGINX_BINARY` to an
-installed nginx to enable rootless integration tests. These evaluate the real
-Nix module and exercise token rotation, method restrictions, uncached partial
-responses, secure cookies, and backend authentication filtering, using only
-temporary files and loopback sockets. They build no Nix derivations. The
-`immich-sharing-tests` flake check runs the pure security and redaction checks.
+Set `NIXPKGS_PATH` and `NGINX_BINARY` for rootless core-service integration tests;
+set `NFT_BINARY` to check the rendered firewall in a temporary namespace. The
+static-peer tests run with Tailscale disabled. Private image tests additionally
+evaluate the selected Tailscale adapter and full system derivations.

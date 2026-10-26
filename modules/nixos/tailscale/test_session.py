@@ -14,12 +14,26 @@ SPEC.loader.exec_module(session)
 
 
 class SessionTest(unittest.TestCase):
+    def test_status_accepts_unauthenticated_state_without_requesting_peers(self):
+        with patch.object(session.subprocess, "run") as run:
+            run.return_value.returncode = 1
+            run.return_value.stdout = '{"BackendState":"NeedsLogin"}'
+            self.assertEqual(session.status(), {"BackendState": "NeedsLogin"})
+        self.assertEqual(
+            run.call_args.args[0],
+            ["tailscale", "status", "--json", "--peers=false"],
+        )
+
     def test_first_authentication_has_seed_name_and_all_route_flags(self):
         config = {
             "hostname": "shared-image",
             "seed": "/seed",
             "auth_key_file": "/credential",
-            "flags": ["--accept-dns=false", "--advertise-exit-node"],
+            "flags": [
+                "--accept-dns=false",
+                "--advertise-exit-node",
+                "--advertise-tags=tag:exit",
+            ],
         }
         with (
             patch.object(Path, "read_text", return_value="local-hostname: exit-one\n"),
@@ -41,6 +55,7 @@ class SessionTest(unittest.TestCase):
         self.assertIn("--hostname=exit-one", command)
         self.assertIn("--auth-key=file:/credential", command)
         self.assertIn("--advertise-exit-node", command)
+        self.assertIn("--advertise-tags=tag:exit", command)
         self.assertEqual(run.call_args_list[0].args[0], ["hostname", "exit-one"])
 
     def test_logout_failure_is_visible_after_bounded_retries(self):
@@ -133,6 +148,56 @@ class SessionTest(unittest.TestCase):
             ),
             "exit-one-1",
         )
+
+    def test_running_tagged_identity_uses_only_mutable_flags_without_a_new_key(self):
+        state = {
+            "BackendState": "Running",
+            "Self": {
+                "DNSName": "client.example.ts.net.",
+                "Tags": ["tag:public"],
+            },
+        }
+        with (
+            patch.object(session, "status", return_value=state),
+            patch.object(session.subprocess, "run") as run,
+        ):
+            session.enroll(
+                {
+                    "hostname": "client",
+                    "flags": ["--advertise-tags=tag:public", "--accept-dns=false"],
+                    "managed_exit": True,
+                }
+            )
+        self.assertEqual(
+            run.call_args.args[0],
+            [
+                "tailscale",
+                "set",
+                "--hostname=client",
+                "--accept-dns=false",
+                "--exit-node-allow-lan-access=false",
+            ],
+        )
+
+    def test_running_identity_rejects_missing_different_or_extra_tags(self):
+        for tags in ([], ["tag:other"], ["tag:public", "tag:other"]):
+            state = {
+                "BackendState": "Running",
+                "Self": {"DNSName": "client.example.ts.net.", "Tags": tags},
+            }
+            with (
+                self.subTest(tags=tags),
+                patch.object(session, "status", return_value=state),
+                patch.object(session.subprocess, "run") as run,
+            ):
+                with self.assertRaisesRegex(ValueError, "tags differ"):
+                    session.enroll(
+                        {
+                            "hostname": "client",
+                            "flags": ["--advertise-tags=tag:public"],
+                        }
+                    )
+                run.assert_not_called()
 
     def test_seed_rejects_shell_fragments(self):
         with patch.object(Path, "read_text", return_value="local-hostname: x; bad\n"):

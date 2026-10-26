@@ -15,9 +15,6 @@
   LockPersonality = true;
   UMask = "0077";
   InaccessiblePaths = [
-    "-/etc/tailscale"
-    "-/var/lib/tailscale"
-    "-/run/tailscale"
     "-/run/secrets"
     "-/nix/var/nix/daemon-socket"
     "-/run/dbus"

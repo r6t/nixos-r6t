@@ -1,4 +1,4 @@
-"""Atomically refresh fail-closed nft address sets from the local tailnet peer map."""
+"""Tailscale adapter: refresh fail-closed nft sets from authenticated peer metadata."""
 
 import argparse
 import ipaddress

@@ -6,6 +6,8 @@ The veth stand-ins exercise packet policy, not Tailscale enrollment or encryptio
 
 # Namespace/server processes are cleaned up together after all failure phases.
 # pylint: disable=consider-using-with,too-many-locals,too-many-statements,too-many-branches
+# The SSH payload deliberately carries its own namespace and packet harness.
+# pylint: disable=duplicate-code
 
 import argparse
 import json
