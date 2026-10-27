@@ -122,6 +122,15 @@ class GatewayIntegrationTest(unittest.TestCase):
         cls.directory = cls.resources.enter_context(
             tempfile.TemporaryDirectory(prefix="ipp-gateway-test-")
         )
+        cls.syslog = cls.resources.enter_context(
+            socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        )
+        cls.syslog_path = str(Path(cls.directory) / "journal.sock")
+        cls.syslog.bind(cls.syslog_path)
+        cls.syslog.settimeout(0.1)
+        cls.journal_output, cls.journal_peer = socket.socketpair()
+        cls.resources.enter_context(cls.journal_output)
+        cls.resources.enter_context(cls.journal_peer)
         for role in ("gateway", "backend"):
             directory = Path(cls.directory) / role
             directory.mkdir()
@@ -136,6 +145,9 @@ class GatewayIntegrationTest(unittest.TestCase):
             )
             configuration = configuration.replace(
                 f"listen [::]:{cls.backend_port};", ""
+            )
+            configuration = configuration.replace(
+                "/run/systemd/journal/dev-log", cls.syslog_path
             )
             config_file = directory / "nginx.conf"
             config_file.write_text(configuration, encoding="utf-8")
@@ -155,13 +167,20 @@ class GatewayIntegrationTest(unittest.TestCase):
                 str(config_file),
             ]
             validation = subprocess.run(
-                command + ["-t"], check=False, capture_output=True, timeout=10
+                command + ["-t"],
+                check=False,
+                stdout=cls.journal_output,
+                stderr=subprocess.PIPE,
+                timeout=10,
             )
             if validation.returncode:
                 raise AssertionError(validation.stderr.decode())
             process = cls.resources.enter_context(
                 subprocess.Popen(
-                    command, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                    # Journald provides a socket, not a reopenable pipe.
+                    command,
+                    stdout=cls.journal_output,
+                    stderr=subprocess.PIPE,
                 )
             )
             cls.addClassCleanup(cls.stop_nginx, process)
@@ -188,10 +207,20 @@ class GatewayIntegrationTest(unittest.TestCase):
         process.terminate()
         stdout, stderr = process.communicate(timeout=5)
         if any(
-            value in (stdout + stderr).decode()
+            value in ((stdout or b"") + (stderr or b"")).decode()
             for value in ("a" * 64, "b" * 64, "k" * 67)
         ):
             raise AssertionError("Origin token or share key leaked to gateway logs")
+
+    def tearDown(self):
+        while True:
+            try:
+                record = self.syslog.recv(8192).decode()
+            except TimeoutError:
+                break
+            self.assertNotIn("/share/", record)
+            for secret in ("a" * 64, "b" * 64, "k" * 67):
+                self.assertNotIn(secret, record)
 
     @staticmethod
     def request(port, path, method="GET", headers=None, body=None):
@@ -211,6 +240,22 @@ class GatewayIntegrationTest(unittest.TestCase):
             )
             self.assertEqual(status, 200 if token in ("a" * 64, "b" * 64) else 404)
             self.assertIn("no-store", response_headers["Cache-Control"])
+
+    def test_metadata_logging_with_journal_stdout(self):
+        status, _headers, _body = self.request(
+            self.gateway_port,
+            "/share/" + "k" * 67,
+            headers={"X-Origin-Verify": "a" * 64},
+        )
+        self.assertEqual(status, 200)
+        record = self.syslog.recv(8192).decode()
+        self.assertIn("ipp_gateway:", record)
+        self.assertIn("status=200", record)
+        self.assertIn("bytes=", record)
+        self.assertIn("duration=", record)
+        self.assertNotIn("/share/", record)
+        for secret in ("a" * 64, "b" * 64, "k" * 67):
+            self.assertNotIn(secret, record)
 
     def test_static_peer_mode_has_no_tailscale_dependency(self):
         self.assertFalse(self.configurations["tailscaleEnabled"])

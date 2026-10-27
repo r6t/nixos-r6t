@@ -15,7 +15,8 @@ let
     http {
       map_hash_bucket_size 128;
       log_format metadata '$time_iso8601 status=$status bytes=$body_bytes_sent duration=$request_time';
-      access_log /dev/stdout metadata;
+      # Journald stdout is a socket, not a reopenable log file.
+      access_log syslog:server=unix:/run/systemd/journal/dev-log,tag=ipp_gateway,nohostname metadata;
       client_body_temp_path /run/ipp-gateway/body;
       proxy_temp_path /run/ipp-gateway/proxy;
       map $http_x_origin_verify $origin_authorized {
@@ -151,8 +152,8 @@ in
       ipp-gateway = {
         description = "Loopback-only authenticated Immich sharing ingress";
         wantedBy = [ "multi-user.target" ];
-        requires = [ "nftables.service" "immich-public-proxy.service" ];
-        after = [ "nftables.service" "immich-public-proxy.service" ];
+        requires = [ "nftables.service" "immich-public-proxy.service" "systemd-journald-dev-log.socket" ];
+        after = [ "nftables.service" "immich-public-proxy.service" "systemd-journald-dev-log.socket" ];
         unitConfig.ConditionPathExists = cfg.ingressEnableFile;
         serviceConfig = bounded // {
           User = "ipp-gateway";
@@ -161,7 +162,10 @@ in
           RuntimeDirectoryMode = "0700";
           LoadCredential = [ "origin-secrets:${cfg.originSecretFile}" ];
           InaccessiblePaths = bounded.InaccessiblePaths ++ [ "-/etc/immich-public-proxy" cfg.originSecretFile ];
-          ExecStartPre = "${pkgs.python3}/bin/python3 ${./prepare_gateway.py}";
+          ExecStartPre = [
+            "${pkgs.python3}/bin/python3 ${./prepare_gateway.py}"
+            "${pkgs.nginx}/bin/nginx -t -q -e stderr -p /run/ipp-gateway/ -c ${gatewayConfig}"
+          ];
           ExecStart = "${pkgs.nginx}/bin/nginx -e stderr -p /run/ipp-gateway/ -c ${gatewayConfig}";
           RestrictAddressFamilies = [ "AF_INET" "AF_UNIX" ];
           Restart = "on-failure";
