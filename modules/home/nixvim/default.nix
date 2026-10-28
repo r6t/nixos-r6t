@@ -832,9 +832,15 @@ in
           programs.opencode = {
             enable = true;
             enableMcpIntegration = true;
+            # OpenCode 2 rewrites its CLI settings when preferences change in the UI.
+            mutableSettings = true;
+            validateFiles.cli = true;
             settings = opencodeSettings;
             themes.oxocarbon = opencodeTheme;
-            tui.theme = "oxocarbon";
+            cli.theme = {
+              name = "oxocarbon";
+              mode = "system";
+            };
           };
         }
         nixvimConfig

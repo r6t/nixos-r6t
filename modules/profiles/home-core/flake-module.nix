@@ -20,7 +20,7 @@
       mcp-nixos = {
         enable = lib.mkDefault true;
         package = lib.mkDefault
-          inputs.mcp-nixos.packages.${pkgs.stdenv.hostPlatform.system}.mcp-nixos;
+          inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.mcp-nixos;
       };
       nixvim.enable = lib.mkDefault true;
     };

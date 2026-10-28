@@ -49,8 +49,9 @@ is injected as a raw KDL string via `programs.zellij.extraConfig`. Key design de
 ### OpenCode — `modules/home/nixvim/default.nix`
 
 The OpenCode TUI theme is written to `~/.config/opencode/themes/oxocarbon.json` via
-`programs.opencode.themes` in the nixvim module. `programs.opencode.tui` also points `tui.json` to
-the oxocarbon theme whenever the nixvim home module is enabled.
+`programs.opencode.themes` in the nixvim module. OpenCode 2 converts the legacy theme format
+on load. `programs.opencode.cli.theme` selects oxocarbon and follows the terminal's light/dark
+mode; see [NIXVIM.md](NIXVIM.md#opencode-2) for the mutable settings layers.
 
 The opencode agent color cycle is `[secondary, accent, success, warning, primary, error, info]`:
 

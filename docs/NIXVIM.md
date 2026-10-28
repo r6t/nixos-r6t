@@ -33,7 +33,7 @@ such as Qwen thinking mode.
 
 ## Current Shape
 
-- Theme: oxocarbon for Neovim and Home Manager-managed OpenCode TUI config.
+- Theme: oxocarbon for Neovim and OpenCode 2 terminal settings.
 - Packages: formatters, linters, media preview tools, `opencode`, and
   `tree-sitter`. Home Manager's `programs.opencode` module installs OpenCode.
 - Extra plugins: `direnv-vim`, `oxocarbon-nvim`, `snacks-nvim`, and
@@ -43,12 +43,21 @@ such as Qwen thinking mode.
 - Treesitter grammar packages are taken from the configured treesitter package to
   avoid mixed-package warnings.
 
+## OpenCode 2
+
+Home Manager writes declarative layers to
+`~/.config/opencode/home-manager.json` and `home-manager-cli.json`. They load
+through `OPENCODE_CONFIG` and `OPENCODE_CLI_CONFIG_CONTENT`; OpenCode can write
+its own `opencode.json` and `cli.json`. The declarative theme takes precedence
+over the UI selection. After activation, open a fresh login shell and restart
+OpenCode to load the environment.
+
 ## MCP
 
 `r6t-home-core` enables `mine.home.mcp-nixos` wherever it enables OpenCode. The
 module installs the rolling upstream package and registers it under
 `programs.mcp.servers.nixos`; `programs.opencode.enableMcpIntegration` renders
-the client-specific entry in `~/.config/opencode/opencode.json`.
+the client-specific entry in the declarative OpenCode settings layer.
 
 This is a local stdio process, not an always-on service. OpenCode starts it for
 an active client session and stops it with that session. The server uses network

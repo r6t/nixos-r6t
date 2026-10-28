@@ -6,7 +6,15 @@ pkgs: with pkgs; [
   ethtool
   fd
   git
-  git-remote-codecommit
+  # Tests mock the optional CLI plugin; avoid importing either CLI's SDK.
+  (git-remote-codecommit.overridePythonAttrs (old: {
+    nativeCheckInputs = lib.filter (input: (input.pname or "") != "awscli") old.nativeCheckInputs;
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace test/context_test.py \
+        --replace-fail "with patch('awscli.plugin.load_plugins', Mock()):" \
+          "with patch.dict('sys.modules', {'awscli': Mock(), 'awscli.plugin': Mock()}):"
+    '';
+  }))
   gnumake
   htop
   lshw
