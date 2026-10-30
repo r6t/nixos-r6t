@@ -25,7 +25,7 @@ Local workspace shape:
 The private flake consumes this repo through:
 
 ```nix
-nixos-r6t.url = "path:/home/replace-me/git/nixos/nixos-r6t";
+nixos-r6t.url = "git+file:///home/replace-me/git/nixos/nixos-r6t";
 ```
 
 ## GitHub SSH Key Input

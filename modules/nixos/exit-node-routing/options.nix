@@ -16,6 +16,12 @@
       description = "Enable Tailscale exit node routing through the WireGuard tunnel";
     };
 
+    tailscaleEphemeral = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Enroll Tailscale with ephemeral in-memory state. Disable for durable identities that survive container relaunches; requires a writable /var/lib/tailscale state mount and user.tailscale.persistent=true on the instance.";
+    };
+
     lanCidr = lib.mkOption {
       type = lib.types.str;
       example = "10.0.0.0/24";

@@ -84,6 +84,44 @@
       };
     };
 
+    alertmanager = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Enable Alertmanager plus the Loki ruler that feeds it";
+      };
+
+      httpPort = lib.mkOption {
+        type = lib.types.port;
+        default = 9093;
+        description = "HTTP listen port for Alertmanager (loopback only)";
+      };
+
+      ntfyBridgePort = lib.mkOption {
+        type = lib.types.port;
+        default = 9094;
+        description = "Loopback port for the alertmanager-ntfy bridge";
+      };
+
+      ntfyBaseUrl = lib.mkOption {
+        type = lib.types.str;
+        default = "https://ntfy.r6t.io";
+        description = "ntfy server base URL for alert notifications";
+      };
+
+      ntfyTopic = lib.mkOption {
+        type = lib.types.str;
+        default = "lab-alerts";
+        description = "ntfy topic lab alerts are published to";
+      };
+
+      rules = lib.mkOption {
+        type = lib.types.listOf lib.types.attrs;
+        default = [ ];
+        description = "Loki ruler alert groups (Prometheus/Loki rule format)";
+      };
+    };
+
     prometheus = {
       retentionSize = lib.mkOption {
         type = lib.types.nullOr lib.types.str;

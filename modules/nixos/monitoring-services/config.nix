@@ -12,6 +12,9 @@ let
     networkDashboards);
   mappedTargets = targets: lib.mapAttrsToList (target: nodename: { targets = [ target ]; labels = { inherit nodename; }; }) targets;
   grafanaDashboardsDir = ./grafana/dashboards;
+  labAlertRules = pkgs.writeText "lab-alerts.rules" (builtins.toJSON {
+    groups = cfg.alertmanager.rules;
+  });
   addressLabelRelabelConfigs = lib.mapAttrsToList
     (address: label: {
       source_labels = [ "__address__" ];
@@ -171,10 +174,57 @@ in
           delete_request_store = "filesystem";
           retention_enabled = true;
         };
+
+        ruler = lib.mkIf cfg.alertmanager.enable {
+          storage = {
+            type = "local";
+            local.directory = "${cfg.dataDir}/loki/ruler-state";
+          };
+          rule_path = "${cfg.dataDir}/loki/rules";
+          alertmanager_url = "http://127.0.0.1:${toString cfg.alertmanager.httpPort}";
+          ring.kvstore.store = "memberlist";
+          enable_api = true;
+          poll_interval = "1m";
+        };
       };
     };
 
     prometheus = {
+      alertmanager = lib.mkIf cfg.alertmanager.enable {
+        enable = true;
+        listenAddress = "127.0.0.1";
+        port = cfg.alertmanager.httpPort;
+        webExternalUrl = "http://127.0.0.1:${toString cfg.alertmanager.httpPort}";
+        logFormat = "json";
+        configuration = {
+          route = {
+            receiver = "ntfy";
+            group_by = [ "alertname" ];
+            group_wait = "30s";
+            group_interval = "5m";
+            repeat_interval = "4h";
+          };
+          receivers = [{
+            name = "ntfy";
+            webhook_configs = [{
+              url = "http://127.0.0.1:${toString cfg.alertmanager.ntfyBridgePort}/hook";
+              send_resolved = false;
+            }];
+          }];
+        };
+      };
+
+      alertmanager-ntfy = lib.mkIf cfg.alertmanager.enable {
+        enable = true;
+        settings = {
+          http.addr = "127.0.0.1:${toString cfg.alertmanager.ntfyBridgePort}";
+          ntfy = {
+            baseurl = cfg.alertmanager.ntfyBaseUrl;
+            notification.topic = cfg.alertmanager.ntfyTopic;
+          };
+        };
+      };
+
       enable = true;
       port = cfg.prometheus.httpPort;
       listenAddress = "127.0.0.1";
@@ -321,6 +371,9 @@ in
       "d ${cfg.dataDir}/loki/delete_requests 0755 loki loki - -"
       "d ${cfg.dataDir}/grafana 0755 grafana grafana - -"
       "d ${cfg.dataDir}/prometheus 0755 prometheus prometheus - -"
+    ] ++ lib.optionals cfg.alertmanager.enable [
+      "d ${cfg.dataDir}/loki/ruler-state 0755 loki loki - -"
+      "C ${cfg.dataDir}/loki/rules/lab-alerts.rules 0644 loki loki - ${labAlertRules}"
     ];
   };
 }

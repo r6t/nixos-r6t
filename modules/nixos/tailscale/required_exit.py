@@ -66,18 +66,30 @@ def select_exit(name, state, run_command=None):
     return peer
 
 
-def reconcile(name):
-    """Never clear an unavailable exit into a direct-ISP fallback."""
-    peer = select_exit(name, read_status())
+def reconcile(name, backup=None):
+    """Prefer the canonical exit; use the declared backup only while it is down.
+
+    Never clear an unavailable exit into a direct-ISP fallback: whichever name
+    is selected must resolve to an online, approved exit peer or readiness
+    fails closed. Selection returns to the canonical exit automatically once
+    it reappears, because every tick re-resolves it first.
+    """
+    state = read_status()
+    try:
+        peer = select_exit(name, state)
+        selected_name = name
+    except (RuntimeError, ValueError):
+        if not backup:
+            raise
+        peer = select_exit(backup, state)
+        selected_name = backup
     state = read_status()
     selected = state.get("ExitNodeStatus") or {}
-    if (
-        state.get("BackendState") != "Running"
-        or selected.get("ID") != peer["id"]
-        or not selected.get("Online")
-    ):
+    # The selected-exit online flag lags path establishment by minutes; the
+    # persistent underlay guard keeps egress fail-closed regardless.
+    if state.get("BackendState") != "Running" or selected.get("ID") != peer["id"]:
         raise RuntimeError("Required exit selection has not become ready")
-    return peer
+    return {**peer, "selected": selected_name}
 
 
 def main():
@@ -93,7 +105,7 @@ def main():
         "ready": False,
     }
     try:
-        record.update(reconcile(config["exitNode"]))
+        record.update(reconcile(config["exitNode"], config.get("backupExitNode")))
         record["ready"] = True
     except (ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         record["error"] = str(exc)

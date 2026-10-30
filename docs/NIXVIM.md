@@ -52,6 +52,12 @@ its own `opencode.json` and `cli.json`. The declarative theme takes precedence
 over the UI selection. After activation, open a fresh login shell and restart
 OpenCode to load the environment.
 
+OpenCode Go is limited to zero-data-retention models (`goZdrGuardrail` in the
+nixvim module); non-ZDR Go models are hidden from the picker.
+
+The internal tab strip is off — zellij tabs own session management.
+Completion and permission notifications are enabled for background tabs.
+
 ## MCP
 
 `r6t-home-core` enables `mine.home.mcp-nixos` wherever it enables OpenCode. The

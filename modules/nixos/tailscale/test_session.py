@@ -72,48 +72,15 @@ class SessionTest(unittest.TestCase):
                 session.logout()
         self.assertEqual(run.call_count, 3)
 
-    def test_named_exit_is_selected_only_after_cold_enrollment_has_a_peer_map(self):
-        peer = {
-            "ID": "exit-id",
-            "DNSName": "vpn-one.example.ts.net.",
-            "TailscaleIPs": ["100.64.0.2"],
-            "Online": True,
-            "ExitNodeOption": True,
-        }
-        joined = {
-            "BackendState": "Running",
-            "Self": {"DNSName": "client.example.ts.net."},
-        }
-        config = {
-            "hostname": "client",
-            "auth_key_file": "/credential",
-            "flags": ["--accept-dns=false", "--exit-node=vpn-one"],
-        }
-        states = [
-            {"BackendState": "NeedsLogin"},
-            joined,
-            {**joined, "Peer": {"peer": peer}},
-            {
-                **joined,
-                "Peer": {"peer": peer},
-                "ExitNodeStatus": {"ID": "exit-id", "Online": True},
-            },
-        ]
-
-        def command(args, **_kwargs):
-            if args[1] == "up":
-                self.assertNotIn("--exit-node=vpn-one", args)
-                self.assertIn("--hostname=client", args)
-
-        with (
-            patch.object(session, "status", side_effect=states),
-            patch.object(session.subprocess, "run", side_effect=command) as run,
-            patch.object(session.time, "sleep"),
-        ):
-            session.enroll(config)
-        self.assertTrue(
-            any("--exit-node=100.64.0.2" in call.args[0] for call in run.call_args_list)
-        )
+    def test_exit_node_flags_are_rejected_not_deferred(self):
+        with self.assertRaisesRegex(ValueError, "egress.exitNode"):
+            session.enroll(
+                {
+                    "hostname": "client",
+                    "auth_key_file": "/credential",
+                    "flags": ["--accept-dns=false", "--exit-node=vpn-one"],
+                }
+            )
 
     def test_running_membership_update_preserves_exit_instead_of_resetting_prefs(self):
         state = {

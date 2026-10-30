@@ -13,7 +13,13 @@
     updateInputsBeforeRebuild = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      description = "Flake inputs to update before nrs runs nixos-rebuild.";
+      description = "Deprecated: nrs no longer updates locks. Update and commit pins separately.";
+    };
+
+    workingTreeInputs = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      description = "Local input checkouts used only by nrs --working-tree; committed mode uses the committed lockfile.";
     };
   };
 }

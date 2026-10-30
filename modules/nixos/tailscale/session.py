@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from required_exit import read_status, select_exit
+from required_exit import read_status
 
 
 def instance_hostname(config):
@@ -26,9 +26,9 @@ def instance_hostname(config):
     return name.lower()
 
 
-def status(include_peers=False):
+def status():
     """The CLI returns status 1 for legitimate unauthenticated states."""
-    return read_status(f"--peers={'true' if include_peers else 'false'}")
+    return read_status("--peers=false")
 
 
 def canonical_name(state):
@@ -37,15 +37,17 @@ def canonical_name(state):
 
 
 def enrollment_flags(config, name):
-    """Defer named exits and reject a competing seed identity or broad LAN access."""
+    """Reject exit-node flags and a competing seed identity or broad LAN access."""
     flags = []
-    legacy_exit = None
     for flag in config["flags"]:
         if flag.startswith("--hostname="):
             if flag.split("=", 1)[1].lower() != name:
                 raise ValueError("Configured hostname conflicts with the instance seed")
         elif flag.startswith("--exit-node="):
-            legacy_exit = flag.split("=", 1)[1] or None
+            raise ValueError(
+                "Required exits must use mine.tailscale.egress.exitNode, "
+                "never --exit-node= in up flags"
+            )
         elif flag.startswith("--exit-node-allow-lan-access="):
             if flag != "--exit-node-allow-lan-access=false":
                 raise ValueError(
@@ -53,7 +55,7 @@ def enrollment_flags(config, name):
                 )
         else:
             flags.append(flag)
-    return flags, legacy_exit
+    return flags
 
 
 def running_flags(flags, state):
@@ -73,11 +75,11 @@ def running_flags(flags, state):
 
 
 def enroll(config, timeout=90):
-    """Join with the final name, then resolve any legacy named exit from its netmap."""
+    """Join with the final name; required exits are selected post-join by required_exit.py."""
     name = instance_hostname(config)
     if config.get("seed"):
         subprocess.run(["hostname", name], check=True, timeout=5)
-    flags, legacy_exit = enrollment_flags(config, name)
+    flags = enrollment_flags(config, name)
     deadline = time.monotonic() + timeout
     while True:
         try:
@@ -92,25 +94,17 @@ def enroll(config, timeout=90):
     command = ["tailscale", "set" if running else "up", f"--hostname={name}", *flags]
     if not running:
         command.append(f"--auth-key=file:{config['auth_key_file']}")
-        if legacy_exit or config.get("managed_exit"):
+        if config.get("managed_exit"):
             # Explicitly clear stale prefs during reauthentication, behind the
-            # required-workload guard. A hostname cannot be resolved before join.
+            # required-workload guard. The required exit is re-selected by
+            # required_exit.py once the replacement peer is visible.
             command += ["--exit-node=", "--exit-node-allow-lan-access=false"]
-    elif legacy_exit or config.get("managed_exit"):
+    elif config.get("managed_exit"):
         command.append("--exit-node-allow-lan-access=false")
     subprocess.run(command, check=True, timeout=60)
     while time.monotonic() < deadline:
-        state = status(include_peers=bool(legacy_exit))
+        state = status()
         if state.get("BackendState") == "Running" and canonical_name(state) == name:
-            if legacy_exit:
-                try:
-                    peer = select_exit(legacy_exit, state, subprocess.run)
-                    if (state.get("ExitNodeStatus") or {}).get("ID") != peer["id"]:
-                        time.sleep(1)
-                        continue
-                except (RuntimeError, ValueError, subprocess.SubprocessError):
-                    time.sleep(1)
-                    continue
             print(f"Tailscale ready with canonical name {name}", flush=True)
             return
         time.sleep(1)

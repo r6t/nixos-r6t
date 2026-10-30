@@ -24,6 +24,7 @@ pkgs: with pkgs; [
   openssl
   pciutils
   ripgrep
+  rsync
   tcpdump
   tree
   unzip

@@ -50,6 +50,17 @@ class RequiredExitTest(unittest.TestCase):
         required_exit.select_exit("vpn-one", state(selected="new-id"), run)
         run.assert_not_called()
 
+    def test_selected_exit_online_lag_does_not_block_readiness(self):
+        document = state(selected="new-id")
+        document["ExitNodeStatus"]["Online"] = False
+        with (
+            patch.object(
+                required_exit, "read_status", side_effect=[document, document]
+            ),
+            patch.object(required_exit.subprocess, "run"),
+        ):
+            self.assertEqual(required_exit.reconcile("vpn-one")["id"], "new-id")
+
     def test_success_requires_backend_confirmation(self):
         with (
             patch.object(required_exit, "read_status", side_effect=[state(), state()]),
@@ -68,6 +79,74 @@ class RequiredExitTest(unittest.TestCase):
             patch.object(required_exit.subprocess, "run"),
         ):
             self.assertEqual(required_exit.reconcile("vpn-one")["id"], "new-id")
+
+    def test_backup_exit_used_only_while_canonical_is_unavailable(self):
+        canonical = {
+            "ID": "canonical-id",
+            "DNSName": "vpn-one.example.ts.net.",
+            "TailscaleIPs": ["100.64.0.2"],
+            "Online": True,
+            "ExitNodeOption": True,
+        }
+        backup = {
+            "ID": "backup-id",
+            "DNSName": "vpn-two.example.ts.net.",
+            "TailscaleIPs": ["100.64.0.3"],
+            "Online": True,
+            "ExitNodeOption": True,
+        }
+
+        def document(selected, include_canonical):
+            peers = {"backup": backup}
+            if include_canonical:
+                peers["canonical"] = canonical
+            return {
+                "BackendState": "Running",
+                "ExitNodeStatus": {"ID": selected, "Online": True},
+                "Peer": peers,
+            }
+
+        with (
+            patch.object(
+                required_exit,
+                "read_status",
+                side_effect=[document("old", False), document("backup-id", False)],
+            ),
+            patch.object(required_exit.subprocess, "run") as run,
+        ):
+            result = required_exit.reconcile("vpn-one", "vpn-two")
+        self.assertEqual(result["selected"], "vpn-two")
+        self.assertIn("--exit-node=100.64.0.3", run.call_args.args[0])
+
+    def test_canonical_exit_is_reselected_when_it_reappears(self):
+        canonical = {
+            "ID": "canonical-id",
+            "DNSName": "vpn-one.example.ts.net.",
+            "TailscaleIPs": ["100.64.0.2"],
+            "Online": True,
+            "ExitNodeOption": True,
+        }
+        backup = {
+            "ID": "backup-id",
+            "DNSName": "vpn-two.example.ts.net.",
+            "TailscaleIPs": ["100.64.0.3"],
+            "Online": True,
+            "ExitNodeOption": True,
+        }
+        document = {
+            "BackendState": "Running",
+            "ExitNodeStatus": {"ID": "backup-id", "Online": True},
+            "Peer": {"canonical": canonical, "backup": backup},
+        }
+        with (
+            patch.object(
+                required_exit, "read_status", side_effect=[document, document]
+            ),
+            patch.object(required_exit.subprocess, "run") as run,
+        ):
+            with self.assertRaises(RuntimeError):
+                required_exit.reconcile("vpn-one", "vpn-two")
+        self.assertIn("--exit-node=100.64.0.2", run.call_args.args[0])
 
 
 if __name__ == "__main__":

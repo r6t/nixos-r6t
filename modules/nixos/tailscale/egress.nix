@@ -29,6 +29,8 @@ in
 {
   assertions = [
     { assertion = builtins.match "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" cfg.exitNode != null; message = "Required exit must be one canonical lowercase DNS label"; }
+    { assertion = cfg.backupExitNode == null || builtins.match "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" cfg.backupExitNode != null; message = "Backup exit must be one canonical lowercase DNS label"; }
+    { assertion = cfg.exitNode != null || cfg.backupExitNode == null; message = "A backup exit requires a canonical exit"; }
     { assertion = !config.networking.nftables.flushRuleset; message = "Required egress needs table-scoped firewall reloads"; }
     { assertion = !(lib.any (lib.hasPrefix "--exit-node=") config.services.tailscale.extraUpFlags); message = "Use mine.tailscale.egress.exitNode for required workloads"; }
   ];

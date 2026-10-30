@@ -20,26 +20,31 @@ Keep private:
 Local wrapper input:
 
 ```nix
-nixos-r6t.url = "path:/home/replace-me/git/nixos/nixos-r6t";
+nixos-r6t.url = "git+file:///home/replace-me/git/nixos/nixos-r6t";
 ```
 
-Nix locks `path:` inputs by content hash. For local iteration, refresh only the
-private wrapper's local public-flake input before rebuild:
+The private lock pins the public repo's commit. Deployment and local iteration
+are separate:
 
 ```fish
-nix flake update --flake ~/git/nixos/nixos-r6t-private nixos-r6t
-nixos-rebuild switch --flake ~/git/nixos/nixos-r6t-private#(hostname)
+nrs                      # committed private HEAD and its locked public revision
+nrs -w                   # tracked working files in both checkouts (--working-tree)
+nrs -w --print            # preview only; no build or activation
 ```
 
-That updates the locked local `nixos-r6t` snapshot. Upstream pins still move only
-when `nixos-r6t/flake.lock` is updated separately.
+Neither mode updates lockfiles. Working-tree mode uses explicit temporary input
+overrides; Nix's dirty-tree/unsaved-lock warnings are expected in that mode.
+Untracked files must be added to Git before Nix can see them. Configure local
+overrides with `mine.home.fish.workingTreeInputs`; the private wrapper supplies
+the sibling public checkout.
 
 Author and commit lock updates in dependency order:
 
 1. Update, commit, and push the public flake and its lock.
 2. Pull that public commit into the workspace containing the private wrapper.
-3. Update only the private wrapper's `nixos-r6t` input, then commit and push its
-   lock.
+3. Run `nix flake update --flake ~/git/nixos/nixos-r6t-private nixos-r6t`, then
+   commit and push the private lock alongside any private code changes. Commit
+   public changes first: a dirty Git input cannot be saved as a locked revision.
 4. On deployment checkouts, run `mrpull` to receive both commits; do not run a
    second local `nix flake update`.
 

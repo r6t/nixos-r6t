@@ -3,9 +3,12 @@
 let
   cfg = config.mine.home.fish;
   wrapHome = import ../../lib/mkPortableHomeConfig.nix { inherit isNixOS userConfig; };
-  rebuildUpdateInputs = lib.concatStringsSep " " (map lib.escapeShellArg cfg.updateInputsBeforeRebuild);
+  workingTreeInputs = lib.concatStringsSep " "
+    (lib.mapAttrsToList (name: path: lib.escapeShellArg "${name}=${path}") cfg.workingTreeInputs);
 in
 wrapHome {
+  warnings = lib.optional (cfg.updateInputsBeforeRebuild != [ ])
+    "mine.home.fish.updateInputsBeforeRebuild is deprecated: nrs no longer updates lockfiles; update and commit pins separately.";
   home.packages = with pkgs; [
     bat
     fd
@@ -325,27 +328,69 @@ wrapHome {
     } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
       # NixOS-specific rebuild function
       nrs = {
-        description = "Run nixos-rebuild switch --flake for the current host.";
+        description = "Rebuild committed code; --working-tree opts into local edits.";
         body = ''
-          set flake_path "${cfg.flakePath}"
-          set -l update_inputs ${rebuildUpdateInputs}
-          set current_hostname (hostname)
-          set -l update_cmd nix flake update --flake "$flake_path" $update_inputs
-          set -l rebuild_cmd sudo nixos-rebuild switch --flake "$flake_path#$current_hostname"
-          set -l rebuild_display (string join " " -- (string escape -- $rebuild_cmd))
-          if test (count $update_inputs) -gt 0
-            set -l update_display (string join " " -- (string escape -- $update_cmd))
-            echo "$update_display && $rebuild_display"
+          argparse --name=nrs 'w/working-tree' 'print' 'h/help' -- $argv
+          or return 2
+          if set -q _flag_help
+            echo 'Usage: nrs [-w|--working-tree] [--print]'
+            echo 'Default: committed flake HEAD and its locked dependencies.'
+            echo '-w, --working-tree: tracked edits in the flake and configured local inputs.'
+            echo '--print: show the rebuild command without running it.'
+            return 0
+          end
+          if test (count $argv) -gt 0
+            echo 'nrs: unexpected arguments; see nrs --help' >&2
+            return 2
+          end
+
+          set -l flake_path ${lib.escapeShellArg cfg.flakePath}
+          set -l repo_root (command git -C "$flake_path" rev-parse --show-toplevel)
+          or return 1
+          if test (path resolve -- "$flake_path") != "$repo_root"
+            echo 'nrs: flakePath must be a Git repository root' >&2
+            return 1
+          end
+          set -l flake_ref "git+file://"(string escape --style=url -- "$repo_root")
+          set -l rebuild_flags --no-write-lock-file
+          if set -q _flag_working_tree
+            if not test -f "$flake_path/flake.nix"
+              echo "nrs: missing $flake_path/flake.nix" >&2
+              return 1
+            end
+            set -l working_inputs ${workingTreeInputs}
+            for input in $working_inputs
+              set -l pair (string split --max 1 '=' -- "$input")
+              if not test -f "$pair[2]/flake.nix"
+                echo "nrs: missing working-tree input $pair[1] at $pair[2]" >&2
+                return 1
+              end
+              set -l input_root (command git -C "$pair[2]" rev-parse --show-toplevel)
+              or return 1
+              if test (path resolve -- "$pair[2]") != "$input_root"
+                echo "nrs: working-tree input $pair[1] must be a Git repository root" >&2
+                return 1
+              end
+              set -a rebuild_flags --override-input "$pair[1]" "git+file://"(string escape --style=url -- "$input_root")
+            end
+            echo 'nrs: WORKING TREE (tracked files only); lockfiles will not be written'
           else
-            echo $rebuild_display
+            set -l revision (command git -C "$repo_root" rev-parse --verify HEAD)
+            or return 1
+            command git -C "$repo_root" cat-file -e "$revision:flake.nix"
+            or return 1
+            set -a rebuild_flags --no-update-lock-file
+            set flake_ref "$flake_ref?rev=$revision"
+            echo "nrs: COMMITTED $revision; dependencies come from that commit's lockfile"
           end
-          echo "nixos-rebuild for: $current_hostname"
-          echo "flake: $flake_path#$current_hostname"
-          if test (count $update_inputs) -gt 0
-            echo "updating flake inputs: $update_inputs"
-            $update_cmd
+          set -l current_hostname (command hostname)
+          or return 1
+          set -l rebuild_cmd sudo nixos-rebuild switch --flake "$flake_ref#$current_hostname" $rebuild_flags
+          echo (string join ' ' -- (string escape -- $rebuild_cmd))
+          if set -q _flag_print
+            return 0
           end
-          $rebuild_cmd
+          command $rebuild_cmd
         '';
       };
     };

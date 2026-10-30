@@ -66,6 +66,56 @@ lib.mkMerge [
         requires = [ "vpn-exit-guard.service" ];
         after = [ "vpn-exit-guard.service" ];
       };
+
+      # Restart the tunnel in place when the peer handshake goes stale, without
+      # container or Tailscale identity churn. The fail-closed guard stays up.
+      wg-handshake-watchdog = {
+        description = "Restart the Mullvad tunnel when the peer handshake goes stale";
+        path = [ pkgs.wireguard-tools pkgs.coreutils pkgs.systemd ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = pkgs.writeShellScript "wg-handshake-watchdog" ''
+            set -u
+            iface="${cfg.wgInterface}"
+            if ! wg show "$iface" >/dev/null 2>&1; then
+              exit 0
+            fi
+            now=$(date +%s)
+            oldest=$now
+            never=0
+            for ts in $(wg show "$iface" latest-handshakes | cut -f2); do
+              if [ "$ts" -eq 0 ]; then
+                never=1
+                break
+              fi
+              if [ "$ts" -lt "$oldest" ]; then
+                oldest=$ts
+              fi
+            done
+            if [ "$never" -eq 1 ]; then
+              started=$(systemctl show "wg-quick-$iface.service" -p ExecMainStartTimestamp --value)
+              started_epoch=$(date -d "$started" +%s)
+              if [ $(( now - started_epoch )) -lt 240 ]; then
+                exit 0
+              fi
+            else
+              if [ $(( now - oldest )) -le 180 ]; then
+                exit 0
+              fi
+            fi
+            systemctl restart "wg-quick-$iface.service"
+          '';
+        };
+      };
+    };
+
+    systemd.timers.wg-handshake-watchdog = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "2min";
+        OnUnitActiveSec = "60s";
+        AccuracySec = "5s";
+      };
     };
 
     networking = {
@@ -123,7 +173,7 @@ lib.mkMerge [
   (lib.mkIf cfg.enableTailscale {
     mine.tailscale = {
       enable = true;
-      ephemeral = true;
+      ephemeral = cfg.tailscaleEphemeral;
       extraUpFlags = [
         "--advertise-exit-node"
       ];

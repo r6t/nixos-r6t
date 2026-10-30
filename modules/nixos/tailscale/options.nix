@@ -34,7 +34,7 @@
 
     logoutAfterUnits = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = [ "dnsmasq.service" "stubby.service" ];
+      default = [ "dnsmasq.service" ];
       description = "Order the daemon after these units so ephemeral logout completes before their shutdown. Add the upstream tunnel unit on VPN gateways.";
     };
 
@@ -43,6 +43,11 @@
         type = lib.types.nullOr lib.types.str;
         default = null;
         description = "Required canonical exit for guarded workloads. Null leaves this role disabled (e.g. monitoring or exit servers).";
+      };
+      backupExitNode = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Declared fallback exit, used only while the canonical exit is unavailable. Selection always returns to the canonical exit when it reappears.";
       };
       underlayInterface = lib.mkOption { type = lib.types.str; default = "eth0"; };
       localNetworks = lib.mkOption {
@@ -61,7 +66,7 @@
         default = [ "docker" ];
         description = "Service names requiring the persistent guard before starting. No .service suffix.";
       };
-      reconcileInterval = lib.mkOption { type = lib.types.ints.between 5 300; default = 15; };
+      reconcileInterval = lib.mkOption { type = lib.types.ints.between 5 300; default = 8; };
     };
   };
 }

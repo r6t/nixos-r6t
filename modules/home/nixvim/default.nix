@@ -11,8 +11,25 @@ let
     oauth = false;
     headers.Authorization = "Bearer {env:HA_MCP_TOKEN}";
   };
+  # OpenCode Go ZDR policy: hide every Go model that trains on prompts or
+  # retains data (https://opencode.ai/v2/docs/console/go/#privacy). The Go
+  # catalog changes over time; revisit when new models appear.
+  goZdrGuardrail = {
+    providers.opencode-go.models = lib.genAttrs [
+      "beam-free" # 30-day retention
+      "claude-haiku-5-5" # 30-day retention (Anthropic policy)
+      "gpt-5.6-luna" # 30-day abuse-log retention
+      "gpt-6-luna" # 30-day abuse-log retention
+      "grok-4.7" # 30-day retention
+      "iceman-contributor-free" # trains on prompts
+      "muse-spark-1.2-contributor" # trains on prompts
+      "muse-spark-1.3-contributor" # trains on prompts
+    ]
+      (_: { disabled = true; });
+  };
   opencodeSettings =
-    lib.optionalAttrs llamaCfg.enable
+    goZdrGuardrail
+    // lib.optionalAttrs llamaCfg.enable
       {
         # The local/remote LLM endpoint exposes a fully OpenAI-compatible /v1 API.
         provider.llamacpp = {
@@ -837,9 +854,16 @@ in
             validateFiles.cli = true;
             settings = opencodeSettings;
             themes.oxocarbon = opencodeTheme;
-            cli.theme = {
-              name = "oxocarbon";
-              mode = "system";
+            cli = {
+              theme = {
+                name = "oxocarbon";
+                mode = "system";
+              };
+              # zellij owns the tabs; notify when a background turn needs attention.
+              tabs.mode = "off";
+              attention.notifications = true;
+              prompt.editor = true;
+              session.tps = true;
             };
           };
         }
