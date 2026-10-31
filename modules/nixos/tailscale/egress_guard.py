@@ -15,12 +15,25 @@ def interface_name(value):
     return value
 
 
-def local_routes(networks, ip_command="ip", run_command=None):
-    """Keep guest-local bridges reachable without enabling shared-LAN access.
+def host_routes(servers):
+    """Normalize tunnel-only DNS servers into host routes keyed by family."""
+    routes = {4: set(), 6: set()}
+    for server in servers:
+        address = ipaddress.ip_address(server)
+        prefix = 32 if address.version == 4 else 128
+        routes[address.version].add(f"{address}/{prefix}")
+    return routes
+
+
+def local_routes(
+    networks, dns_servers=(), ip_command="ip", run_command=None
+):  # pylint: disable=too-many-locals
+    """Keep guest-local bridges and tunnel-only DNS servers in the main table.
 
     These narrowly scoped rules precede Tailscale's table 52 lookup, suppress
     main-table defaults, and leave the persistent underlay drop rules intact.
-    Only rules at our reserved priority AND protocol are reconciled.
+    Only rules at our reserved priority AND protocol are reconciled. DNS
+    servers get host routes so Tailscale's CGNAT range can never capture them.
     """
     desired = {4: set(), 6: set()}
     for value in networks:
@@ -28,6 +41,8 @@ def local_routes(networks, ip_command="ip", run_command=None):
         if network.prefixlen == 0:
             raise ValueError("A local-network exception cannot be a default route")
         desired[network.version].add(str(network))
+    for family, routes in host_routes(dns_servers).items():
+        desired[family].update(routes)
     runner = run_command or subprocess.run
     added = removed = 0
     for family in (4, 6):
@@ -212,7 +227,10 @@ def install(config):
         timeout=10,
     )
     if config["mode"] == "client":
-        local_routes(config.get("localNetworks", []))
+        local_routes(
+            config.get("localNetworks", []),
+            config.get("tunneledDnsServers", []),
+        )
 
 
 def main():
@@ -224,14 +242,14 @@ def main():
     parser.add_argument("--ip-command", default="ip")
     args = parser.parse_args()
     if args.local_routes_only:
-        networks = (
-            json.loads(Path(args.config).read_text(encoding="utf-8")).get(
-                "localNetworks", []
-            )
+        document = (
+            json.loads(Path(args.config).read_text(encoding="utf-8"))
             if args.config
-            else args.network
+            else {}
         )
-        print(json.dumps(local_routes(networks, args.ip_command)))
+        networks = document.get("localNetworks", []) if args.config else args.network
+        dns_servers = document.get("tunneledDnsServers", [])
+        print(json.dumps(local_routes(networks, dns_servers, args.ip_command)))
     else:
         if not args.config or args.network:
             parser.error(

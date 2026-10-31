@@ -107,6 +107,32 @@ lib.mkMerge [
           '';
         };
       };
+
+      # Tunnel-only addresses (e.g. in-tunnel DNS servers that overlap the
+      # tailnet CGNAT range) must stay on wg0 in the main table, or the
+      # pinned CGNAT route on the tailscale interface captures them.
+      wg-tunnel-routes = lib.mkIf (cfg.tunneledDns != [ ]) {
+        description = "Keep tunnel-only hosts inside the WireGuard tunnel";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "wg-quick-${cfg.wgInterface}.service" ];
+        bindsTo = [ "wg-quick-${cfg.wgInterface}.service" ];
+        partOf = [ "wg-quick-${cfg.wgInterface}.service" ];
+        path = [ pkgs.iproute2 ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = lib.concatMapStringsSep "\n"
+          (
+            server:
+            let
+              family = lib.optionalString (lib.hasInfix ":" server) "-6";
+              prefix = if lib.hasInfix ":" server then "128" else "32";
+            in
+            "ip ${family} route replace ${lib.escapeShellArg (server + "/" + prefix)} dev ${cfg.wgInterface}"
+          )
+          cfg.tunneledDns;
+      };
     };
 
     systemd.timers.wg-handshake-watchdog = {

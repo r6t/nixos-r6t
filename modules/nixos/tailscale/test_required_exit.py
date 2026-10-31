@@ -149,5 +149,60 @@ class RequiredExitTest(unittest.TestCase):
         self.assertIn("--exit-node=100.64.0.2", run.call_args.args[0])
 
 
+def egress_config(dns=("100.64.0.19",), interface="tailscale0"):
+    return {"tunneledDnsServers": list(dns), "tailnetInterface": interface}
+
+
+class DnsRouteTest(unittest.TestCase):
+    def test_tunneled_dns_pins_host_routes_to_the_selected_exit(self):
+        run = Mock()
+        peer = {
+            "id": "exit-id",
+            "ip": "100.64.0.2",
+            "ips": ["100.64.0.2"],
+            "name": "vpn-one",
+        }
+        required_exit.apply_dns_routes(egress_config(), peer, run)
+        self.assertEqual(
+            run.call_args.args[0],
+            [
+                "ip",
+                "-4",
+                "route",
+                "replace",
+                "100.64.0.19/32",
+                "via",
+                "100.64.0.2",
+                "dev",
+                "tailscale0",
+                "table",
+                "main",
+            ],
+        )
+
+    def test_no_servers_declared_is_a_noop(self):
+        run = Mock()
+        required_exit.apply_dns_routes(egress_config(dns=()), {"ip": "100.64.0.2"}, run)
+        run.assert_not_called()
+
+    def test_missing_address_family_fails_closed(self):
+        run = Mock()
+        peer = {"id": "exit-id", "ip": "100.64.0.2", "ips": ["100.64.0.2"]}
+        with self.assertRaises(RuntimeError):
+            required_exit.apply_dns_routes(
+                egress_config(dns=("fd7a:115c:a1e0::53",)), peer, run
+            )
+        run.assert_not_called()
+
+    def test_exit_peer_exposes_all_tailnet_addresses(self):
+        document = state()
+        document["Peer"]["key"]["TailscaleIPs"] = [
+            "100.64.0.2",
+            "fd7a:115c:a1e0::d829:be29",
+        ]
+        peer = required_exit.exit_peer(document, "vpn-one")
+        self.assertEqual(peer["ips"], ["100.64.0.2", "fd7a:115c:a1e0::d829:be29"])
+
+
 if __name__ == "__main__":
     unittest.main()

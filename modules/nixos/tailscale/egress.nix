@@ -65,12 +65,14 @@ in
         requires = [ guard ];
         wants = [ "tailscale-autoconnect.service" ];
         after = [ guard "tailscale-autoconnect.service" ];
-        path = [ config.services.tailscale.package ];
+        path = [ config.services.tailscale.package pkgs.iproute2 ];
         serviceConfig = bounded // {
           Type = "oneshot";
           RuntimeDirectory = "tailnet-egress";
           RuntimeDirectoryPreserve = true;
-          CapabilityBoundingSet = "";
+          # Host routes pin tunnel-only DNS servers to the selected exit;
+          # the reconciler owns these main-table routes, not tailscaled.
+          CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
           ExecStart = "${pkgs.python3}/bin/python3 ${./required_exit.py} --config ${settings} --status-file /run/tailnet-egress/status.json";
         };
       };

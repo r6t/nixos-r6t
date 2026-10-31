@@ -69,5 +69,17 @@
       default = null;
       description = "Optional Tailscale IPv6 route to pin on the Tailscale interface.";
     };
+
+    tunneledDns = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "100.64.0.19" ];
+      description = ''
+        Addresses that must stay inside the WireGuard tunnel, such as
+        in-tunnel DNS servers that overlap the tailnet CGNAT range.
+        Each address gets a main-table host route through the tunnel so
+        Tailscale's pinned CGNAT route can never capture it.
+      '';
+    };
   };
 }
