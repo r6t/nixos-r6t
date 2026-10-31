@@ -35,15 +35,11 @@ in
     };
 
     systemd.services = {
-      tailscaled = lib.mkIf cfg.ephemeral {
-        # Reverse shutdown ordering preserves DNS and the underlay for logout.
-        after = [ "network-online.target" "network.target" ] ++ cfg.logoutAfterUnits;
-        serviceConfig = {
-          ExecStop = "${session} logout";
-          TimeoutStopSec = 90;
-        };
-        path = [ config.services.tailscale.package ];
-      };
+      # Ephemeral guests hold their machine key only in memory; relaunch.py's
+      # depart_tailnet logs them out explicitly before stop/delete. No ExecStop
+      # logout is used - it was redundant with depart_tailnet and made every
+      # container stop wait on a control-plane round-trip mid-shutdown.
+      # (tailscaled is left at its default stop behaviour for ephemeral nodes.)
 
       # Explicitly run 'tailscale up' if an authKeyFile is provided.
       # This is required for headless auto-joining on first boot or relaunch.

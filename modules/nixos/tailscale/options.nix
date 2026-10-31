@@ -32,12 +32,6 @@
       description = "Extra flags to pass to 'tailscale up'";
     };
 
-    logoutAfterUnits = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ "dnsmasq.service" ];
-      description = "Order the daemon after these units so ephemeral logout completes before their shutdown. Add the upstream tunnel unit on VPN gateways.";
-    };
-
     egress = {
       exitNode = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
