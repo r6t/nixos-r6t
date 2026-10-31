@@ -74,38 +74,5 @@ class LocalRouteTest(unittest.TestCase):
         )
 
 
-class DnsServerRouteTest(unittest.TestCase):
-    def test_tunneled_dns_host_route_uses_the_reserved_rule(self):
-        run = runner()
-        result = egress_guard.local_routes(
-            [], dns_servers=["100.64.0.19"], run_command=run
-        )
-        self.assertEqual(result["added"], 1)
-        adds = [call.args[0] for call in run.call_args_list if "add" in call.args[0]]
-        self.assertEqual(adds[0][1], "-4")
-        self.assertIn("100.64.0.19/32", adds[0])
-        self.assertEqual(adds[0][-2:], ["suppress_prefixlength", "0"])
-
-    def test_dns_and_local_networks_reconcile_under_one_owner(self):
-        run = runner(ipv4=[owned()])
-        result = egress_guard.local_routes(
-            ["172.17.0.0/16"], dns_servers=["100.64.0.19"], run_command=run
-        )
-        self.assertEqual((result["added"], result["removed"]), (1, 0))
-
-    def test_stale_dns_rule_removed_when_configuration_drops_it(self):
-        run = runner(ipv4=[owned(network="100.64.0.19", length=32)])
-        result = egress_guard.local_routes([], run_command=run)
-        self.assertEqual(result["removed"], 1)
-
-    def test_invalid_dns_server_never_mutates_rules(self):
-        run = runner()
-        with self.assertRaises(ValueError):
-            egress_guard.local_routes(
-                [], dns_servers=["100.64.0.19/32", "not-an-address"], run_command=run
-            )
-        run.assert_not_called()
-
-
 if __name__ == "__main__":
     unittest.main()

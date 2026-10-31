@@ -44,12 +44,7 @@ def exit_peer(state, name):
     if not addresses:
         raise RuntimeError("Required exit has no tailnet address")
     primary = next((ip for ip in addresses if ip.version == 4), addresses[0])
-    return {
-        "id": peer["ID"],
-        "ip": str(primary),
-        "ips": [str(ip) for ip in addresses],
-        "name": name,
-    }
+    return {"id": peer["ID"], "ip": str(primary), "name": name}
 
 
 def select_exit(name, state, run_command=None):
@@ -97,45 +92,6 @@ def reconcile(name, backup=None):
     return {**peer, "selected": selected_name}
 
 
-def apply_dns_routes(config, peer, run_command=None):
-    """Pin tunnel-only DNS servers to the selected exit in the main table.
-
-    The guard reserves their main-table lookup (priority 5100), so these host
-    routes beat Tailscale's CGNAT capture while the underlay drop rules still
-    apply. An unavailable exit leaves the routes pointing at the last selected
-    peer and DNS fails closed until a later reconcile succeeds.
-    """
-    servers = config.get("tunneledDnsServers") or []
-    if not servers:
-        return
-    runner = run_command or subprocess.run
-    peers = [ipaddress.ip_address(ip) for ip in peer.get("ips") or []]
-    for server in servers:
-        address = ipaddress.ip_address(server)
-        gateway = next((ip for ip in peers if ip.version == address.version), None)
-        if gateway is None:
-            raise RuntimeError(f"Selected exit has no address for {server}")
-        runner(
-            [
-                "ip",
-                f"-{address.version}",
-                "route",
-                "replace",
-                f"{server}/{32 if address.version == 4 else 128}",
-                "via",
-                str(gateway),
-                "dev",
-                config["tailnetInterface"],
-                "table",
-                "main",
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=5,
-        )
-
-
 def main():
     """One bounded reconciliation; systemd retries while workloads remain guarded."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -149,9 +105,7 @@ def main():
         "ready": False,
     }
     try:
-        peer = reconcile(config["exitNode"], config.get("backupExitNode"))
-        apply_dns_routes(config, peer)
-        record.update(peer)
+        record.update(reconcile(config["exitNode"], config.get("backupExitNode")))
         record["ready"] = True
     except (ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         record["error"] = str(exc)
