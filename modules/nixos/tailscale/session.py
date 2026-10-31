@@ -75,7 +75,14 @@ def running_flags(flags, state):
 
 
 def enroll(config, timeout=90):
-    """Join with the final name; required exits are selected post-join by required_exit.py."""
+    """Join with the final name; required exits are selected post-join by required_exit.py.
+
+    Persisted state can still report Running after the control plane has
+    deauthorized the machine key, so a join only counts once it stays
+    Running without an auth URL. A later NeedsLogin/auth-URL flip retries
+    the enrollment with the managed key instead of leaving a half-joined
+    node that peers can never see.
+    """
     name = instance_hostname(config)
     if config.get("seed"):
         subprocess.run(["hostname", name], check=True, timeout=5)
@@ -84,31 +91,46 @@ def enroll(config, timeout=90):
     while True:
         try:
             state = status()
-            break
         except (RuntimeError, subprocess.SubprocessError, ValueError):
             if time.monotonic() >= deadline:
                 raise RuntimeError("Tailscale daemon did not become ready") from None
             time.sleep(1)
-    running = state.get("BackendState") == "Running"
-    flags = running_flags(flags, state) if running else flags
-    command = ["tailscale", "set" if running else "up", f"--hostname={name}", *flags]
-    if not running:
-        command.append(f"--auth-key=file:{config['auth_key_file']}")
-        if config.get("managed_exit"):
-            # Explicitly clear stale prefs during reauthentication, behind the
-            # required-workload guard. The required exit is re-selected by
-            # required_exit.py once the replacement peer is visible.
-            command += ["--exit-node=", "--exit-node-allow-lan-access=false"]
-    elif config.get("managed_exit"):
-        command.append("--exit-node-allow-lan-access=false")
-    subprocess.run(command, check=True, timeout=60)
-    while time.monotonic() < deadline:
-        state = status()
-        if state.get("BackendState") == "Running" and canonical_name(state) == name:
-            print(f"Tailscale ready with canonical name {name}", flush=True)
-            return
-        time.sleep(1)
-    raise RuntimeError(f"Tailscale did not acquire canonical DNS name {name}")
+            continue
+        authorized = state.get("BackendState") == "Running" and not state.get("AuthURL")
+        attempt_flags = running_flags(flags, state) if authorized else flags
+        command = [
+            "tailscale",
+            "set" if authorized else "up",
+            f"--hostname={name}",
+            *attempt_flags,
+        ]
+        if not authorized:
+            command.append(f"--auth-key=file:{config['auth_key_file']}")
+            if config.get("managed_exit"):
+                # Explicitly clear stale prefs during reauthentication, behind the
+                # required-workload guard. The required exit is re-selected by
+                # required_exit.py once the replacement peer is visible.
+                command += ["--exit-node=", "--exit-node-allow-lan-access=false"]
+        elif config.get("managed_exit"):
+            command.append("--exit-node-allow-lan-access=false")
+        subprocess.run(command, check=True, timeout=60)
+        stable = 0
+        while time.monotonic() < deadline:
+            state = status()
+            if (
+                state.get("BackendState") == "Running"
+                and not state.get("AuthURL")
+                and canonical_name(state) == name
+            ):
+                stable += 1
+                if stable >= 10:
+                    print(f"Tailscale ready with canonical name {name}", flush=True)
+                    return
+            else:
+                break
+            time.sleep(1)
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"Tailscale did not acquire canonical DNS name {name}")
 
 
 def logout():

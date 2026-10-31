@@ -35,19 +35,18 @@ class SessionTest(unittest.TestCase):
                 "--advertise-tags=tag:exit",
             ],
         }
+        joined = {
+            "BackendState": "Running",
+            "Self": {"DNSName": "exit-one.example.ts.net."},
+        }
         with (
             patch.object(Path, "read_text", return_value="local-hostname: exit-one\n"),
             patch.object(
                 session,
                 "status",
-                side_effect=[
-                    {"BackendState": "NeedsLogin"},
-                    {
-                        "BackendState": "Running",
-                        "Self": {"DNSName": "exit-one.example.ts.net."},
-                    },
-                ],
+                side_effect=[{"BackendState": "NeedsLogin"}] + [joined] * 10,
             ),
+            patch.object(session.time, "sleep"),
             patch.object(session.subprocess, "run") as run,
         ):
             session.enroll(config)
@@ -57,6 +56,66 @@ class SessionTest(unittest.TestCase):
         self.assertIn("--advertise-exit-node", command)
         self.assertIn("--advertise-tags=tag:exit", command)
         self.assertEqual(run.call_args_list[0].args[0], ["hostname", "exit-one"])
+
+    def test_deauthorized_running_state_reenrolls_with_the_managed_key(self):
+        half = {
+            "BackendState": "Running",
+            "AuthURL": "https://login.tailscale.com/a/deadbeef",
+        }
+        joined = {
+            "BackendState": "Running",
+            "Self": {"DNSName": "exit-one.example.ts.net."},
+        }
+        with (
+            patch.object(session, "status", side_effect=[half] + [joined] * 10),
+            patch.object(session.time, "sleep"),
+            patch.object(session.subprocess, "run") as run,
+        ):
+            session.enroll(
+                {
+                    "hostname": "exit-one",
+                    "auth_key_file": "/credential",
+                    "flags": ["--accept-dns=false"],
+                }
+            )
+        command = run.call_args_list[0].args[0]
+        self.assertEqual(command[1], "up")
+        self.assertIn("--auth-key=file:/credential", command)
+
+    def test_post_enrollment_deauthorization_retries_with_the_managed_key(self):
+        running = {
+            "BackendState": "Running",
+            "Self": {"DNSName": "exit-one.example.ts.net."},
+        }
+        joined = {
+            "BackendState": "Running",
+            "Self": {"DNSName": "exit-one.example.ts.net."},
+        }
+        with (
+            patch.object(
+                session,
+                "status",
+                side_effect=[
+                    running,
+                    {"BackendState": "NeedsLogin"},
+                    {"BackendState": "NeedsLogin"},
+                ]
+                + [joined] * 10,
+            ),
+            patch.object(session.time, "sleep"),
+            patch.object(session.subprocess, "run") as run,
+        ):
+            session.enroll(
+                {
+                    "hostname": "exit-one",
+                    "auth_key_file": "/credential",
+                    "flags": ["--accept-dns=false"],
+                }
+            )
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(commands[0][1], "set")
+        self.assertEqual(commands[1][1], "up")
+        self.assertIn("--auth-key=file:/credential", commands[1])
 
     def test_logout_failure_is_visible_after_bounded_retries(self):
         with (
@@ -89,6 +148,7 @@ class SessionTest(unittest.TestCase):
         }
         with (
             patch.object(session, "status", return_value=state),
+            patch.object(session.time, "sleep"),
             patch.object(session.subprocess, "run") as run,
         ):
             session.enroll(
@@ -126,6 +186,7 @@ class SessionTest(unittest.TestCase):
         }
         with (
             patch.object(session, "status", return_value=state),
+            patch.object(session.time, "sleep"),
             patch.object(session.subprocess, "run") as run,
         ):
             session.enroll(
