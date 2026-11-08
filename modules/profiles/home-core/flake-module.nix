@@ -14,6 +14,7 @@
       ../../home/home-manager/config.nix
       ../../home/mcp-nixos/default.nix
       ../../home/nixvim/default.nix
+      ../../home/pimp/default.nix
     ];
 
     mine.home = {
@@ -23,6 +24,8 @@
           inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.mcp-nixos;
       };
       nixvim.enable = lib.mkDefault true;
+      pimp.package = lib.mkDefault
+        inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.pimp;
     };
   };
 }

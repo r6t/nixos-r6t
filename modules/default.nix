@@ -25,6 +25,7 @@ let
     "obsidian"
     "obs-studio"
     "orca-slicer"
+    "pimp"
     "protonmail-desktop"
     "signal-desktop"
     "ssh"
