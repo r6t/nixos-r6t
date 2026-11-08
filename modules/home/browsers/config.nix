@@ -14,7 +14,6 @@ in
     {
       home-manager.users.${userConfig.username} = {
         home.packages = with pkgs; [
-          brave
           ungoogled-chromium
         ];
         programs.firefox = {
