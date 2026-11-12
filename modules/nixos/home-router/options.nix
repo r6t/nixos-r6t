@@ -141,13 +141,6 @@ in
       };
     };
 
-    wanEgressInterfaces = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      example = [ "guest-bridge" ];
-      description = "Additional interfaces whose forwarded traffic may egress WAN (host-internal guest bridges, e.g. an incus underlay).";
-    };
-
     mssClamping = lib.mkOption {
       type = lib.types.bool;
       default = true;

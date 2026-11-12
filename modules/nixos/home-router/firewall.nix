@@ -21,12 +21,6 @@ let
     '')
     cfg.nftablesAllowFromLan.sourceTcpPorts;
 
-  wanEgressRules = lib.concatMapStringsSep "\n"
-    (iface: ''
-      iifname "${iface}" oifname "${cfg.wanInterface}" accept
-    '')
-    cfg.wanEgressInterfaces;
-
   mssClampingRule = lib.optionalString cfg.mssClamping ''
     chain forward_mss {
       type filter hook forward priority 0; policy accept;
@@ -102,8 +96,6 @@ in
           # The policy drop handles anything not explicitly accepted.
           # LAN -> WAN
           iifname "${cfg.lanInterface}" oifname "${cfg.wanInterface}" accept
-          # Internal guest bridges -> WAN
-          ${wanEgressRules}
         }
       '';
     };
