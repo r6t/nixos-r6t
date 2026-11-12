@@ -144,7 +144,7 @@ in
     wanEgressInterfaces = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "saguaro-int" ];
+      example = [ "guest-bridge" ];
       description = "Additional interfaces whose forwarded traffic may egress WAN (host-internal guest bridges, e.g. an incus underlay).";
     };
 
