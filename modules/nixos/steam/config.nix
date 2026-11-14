@@ -141,6 +141,8 @@ let
 in
 {
   config = {
+    mine.steam.sandboxDir = lib.mkDefault "/home/${userConfig.username}/steam-sandbox";
+
     environment.systemPackages = (with pkgs; [
       steam-devices-udev-rules
       steam-run # Run non-Steam games/tools with Steam runtime
@@ -174,7 +176,7 @@ in
         extraBwrapArgs = [
           # Redirect home to an isolated sandbox directory
           "--bind"
-          "/home/${userConfig.username}/steam-sandbox"
+          cfg.sandboxDir
           "/home/${userConfig.username}"
           # Hide everything behind /mnt (LUKS volumes, external drives, etc.)
           "--tmpfs"
@@ -191,7 +193,7 @@ in
 
     # Ensure the sandbox home directory exists with correct ownership
     systemd.tmpfiles.rules = [
-      "d /home/${userConfig.username}/steam-sandbox 0755 ${userConfig.username} users -"
+      "d ${cfg.sandboxDir} 0755 ${userConfig.username} users -"
     ];
 
     # Realtime scheduling permissions for games
