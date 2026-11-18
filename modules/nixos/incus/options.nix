@@ -4,6 +4,22 @@
   options.mine.incus = {
     enable = lib.mkEnableOption "virtualization.incus module";
 
+    journalRelay = {
+      enable = lib.mkEnableOption "a bounded loopback receiver for Incus guest journals";
+
+      maxUse = lib.mkOption {
+        type = lib.types.str;
+        default = "1G";
+        description = "Maximum disk usage of received guest journals.";
+      };
+
+      keepFree = lib.mkOption {
+        type = lib.types.str;
+        default = "10G";
+        description = "Free-space reserve for received guest journals.";
+      };
+    };
+
     profileDir = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;

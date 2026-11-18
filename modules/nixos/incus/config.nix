@@ -131,32 +131,59 @@ in
   };
 
   users.users.${userConfig.username} = {
-    extraGroups = [ "incus-admin" ];
+    extraGroups = [ "incus-admin" ]
+      ++ lib.optional cfg.journalRelay.enable "systemd-journal-remote";
   };
 
-  # Declarative profile management — runs on every boot and nixos-rebuild
-  systemd.services.incus-profile-sync = lib.mkIf (cfg.profileDir != null) {
-    description = "Enforce incus profiles from nix-managed YAML files";
-    after = [
-      "incus.service"
-      "incus.socket"
-      "incus-preseed.service"
-      "systemd-tmpfiles-setup.service"
-      "systemd-tmpfiles-resetup.service"
-    ];
-    requires = [ "systemd-tmpfiles-setup.service" ];
-    wants = [ "incus.service" "incus.socket" ];
-    wantedBy = [ "multi-user.target" ];
-    # Hash the declarative source while applying the matching operational
-    # checkout, whose paths are also referenced by Incus disk devices.
-    restartTriggers = lib.optional (cfg.profileSource != null) cfg.profileSource;
-    serviceConfig = {
-      Type = "oneshot";
-      # Consumers can require a completed sync without reapplying every profile.
-      RemainAfterExit = true;
-      # Wait up to 30s for incus daemon to become ready before syncing profiles
-      ExecStartPre = "${pkgs.bash}/bin/bash -c 'for i in $(seq 1 30); do ${pkgs.incus}/bin/incus info &>/dev/null && exit 0; sleep 1; done; echo incus-profile-sync: timed out waiting for incus; exit 1'";
-      ExecStart = profileSyncScript;
+  services.journald.remote = lib.mkIf cfg.journalRelay.enable {
+    enable = true;
+    output = "/var/log/journal/remote/remote.journal";
+    settings.Remote = {
+      Compression = "zstd";
+      KeepFree = cfg.journalRelay.keepFree;
+      MaxFileSize = "128M";
+      MaxFiles = 96;
+      MaxUse = cfg.journalRelay.maxUse;
+      SplitMode = "none";
+    };
+  };
+
+  systemd = {
+    sockets.systemd-journal-remote = lib.mkIf cfg.journalRelay.enable {
+      listenStreams = lib.mkForce [ "" "127.0.0.1:19532" ];
+    };
+
+    services = {
+      alloy = lib.mkIf (cfg.journalRelay.enable && config.services.alloy.enable) {
+        after = [ "systemd-journal-remote.service" ];
+        wants = [ "systemd-journal-remote.service" ];
+      };
+
+      # Declarative profile management — runs on every boot and nixos-rebuild
+      incus-profile-sync = lib.mkIf (cfg.profileDir != null) {
+        description = "Enforce incus profiles from nix-managed YAML files";
+        after = [
+          "incus.service"
+          "incus.socket"
+          "incus-preseed.service"
+          "systemd-tmpfiles-setup.service"
+          "systemd-tmpfiles-resetup.service"
+        ];
+        requires = [ "systemd-tmpfiles-setup.service" ];
+        wants = [ "incus.service" "incus.socket" ];
+        wantedBy = [ "multi-user.target" ];
+        # Hash the declarative source while applying the matching operational
+        # checkout, whose paths are also referenced by Incus disk devices.
+        restartTriggers = lib.optional (cfg.profileSource != null) cfg.profileSource;
+        serviceConfig = {
+          Type = "oneshot";
+          # Consumers can require a completed sync without reapplying every profile.
+          RemainAfterExit = true;
+          # Wait up to 30s for incus daemon to become ready before syncing profiles
+          ExecStartPre = "${pkgs.bash}/bin/bash -c 'for i in $(seq 1 30); do ${pkgs.incus}/bin/incus info &>/dev/null && exit 0; sleep 1; done; echo incus-profile-sync: timed out waiting for incus; exit 1'";
+          ExecStart = profileSyncScript;
+        };
+      };
     };
   };
 

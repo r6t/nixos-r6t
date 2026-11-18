@@ -196,6 +196,8 @@ in
         port = cfg.alertmanager.httpPort;
         webExternalUrl = "http://127.0.0.1:${toString cfg.alertmanager.httpPort}";
         logFormat = "json";
+        # This single-node stack needs no gossip listener alongside the ntfy bridge.
+        extraFlags = [ "--cluster.listen-address=" ];
         configuration = {
           route = {
             receiver = "ntfy";

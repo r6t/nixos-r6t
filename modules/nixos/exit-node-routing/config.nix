@@ -65,6 +65,22 @@ lib.mkMerge [
       "wg-quick-${cfg.wgInterface}" = {
         requires = [ "vpn-exit-guard.service" ];
         after = [ "vpn-exit-guard.service" ];
+        path = [ pkgs.iproute2 ];
+        # wg-quick auto-assigns lower priorities after a restart when
+        # Tailscale's reserved rules already exist. Pin the full-tunnel rules
+        # behind those rules so daemon transport keeps its underlay bypass.
+        postStart = ''
+          mark=${toString cfg.wireguardTransportMark}
+          for family in -4 -6; do
+            if [ -n "$(ip "$family" route show table "$mark" default dev ${cfg.wgInterface} 2>/dev/null)" ]; then
+              ip "$family" rule del not fwmark "$mark" table "$mark"
+              ip "$family" rule del table main suppress_prefixlength 0
+              ip "$family" rule add priority 32764 table main suppress_prefixlength 0
+              ip "$family" rule add priority 32765 not fwmark "$mark" table "$mark"
+              ip "$family" route flush cache
+            fi
+          done
+        '';
       };
 
       # Restart the tunnel in place when the peer handshake goes stale, without
