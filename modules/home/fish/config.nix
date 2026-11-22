@@ -144,6 +144,21 @@ wrapHome {
         '';
       };
 
+      mrr = {
+        description = "Reset repos to origin/main, discarding local commits and changes.";
+        body = ''
+          if not test -f .mrconfig
+            echo "Error: run from a myrepos workspace root containing .mrconfig"
+            return 2
+          end
+          # Fetch first, then force each repo onto origin/main and clean
+          # untracked files so a later ff-only pull can never be blocked.
+          set -l cmd mr --config .mrconfig -d . run sh -c 'git fetch origin && git reset --hard && git checkout -B main origin/main && git clean -fd'
+          echo command (string join " " -- (string escape -- $cmd))
+          command $cmd
+        '';
+      };
+
       mrpush = {
         description = "Push repos registered by this myrepos workspace.";
         body = ''
