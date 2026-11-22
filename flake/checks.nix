@@ -25,6 +25,11 @@ in
       python3 -B -m unittest discover -s ${../modules/nixos/tailscale} -p 'test_*.py'
       touch "$out"
     '';
+    nfs-tests = pkgs.runCommand "nfs-tests" { nativeBuildInputs = [ pkgs.python3 pkgs.nix ]; } ''
+      export NIXPKGS_PATH=${pkgs.path}
+      python3 -B -m unittest discover -s ${../modules/nixos/nfs} -p 'test_*.py'
+      touch "$out"
+    '';
     pre-commit-check = mkPreCommitCheck {
       inherit inputs pkgs;
       system = linuxSystem;

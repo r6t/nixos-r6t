@@ -83,10 +83,13 @@ lib.mkIf (hasExports || hasMounts) {
 
   boot.supportedFilesystems = [ "nfs" ];
 
+  # Export paths and bind targets overlay user data (e.g. pinchflat media under
+  # /srv/nfs). Create the skeleton only: without the ":" prefixes a switch-time
+  # tmpfiles resetup chowns live data through the active binds (see nfs tests).
   systemd.tmpfiles.rules =
-    (lib.mapAttrsToList (_: export: "d ${export.path} 0755 root root -") cfg.exports)
-    ++ (map (mount: "d ${mount.target} 0755 root root -") exportBindMounts)
-    ++ (lib.mapAttrsToList (_: mount: "d ${mount.mountPoint} 0755 root root -") cfg.mounts);
+    (lib.mapAttrsToList (_: export: "d ${export.path} :0755 :root :root -") cfg.exports)
+    ++ (map (mount: "d ${mount.target} :0755 :root :root -") exportBindMounts)
+    ++ (lib.mapAttrsToList (_: mount: "d ${mount.mountPoint} :0755 :root :root -") cfg.mounts);
 
   services.nfs.server = lib.mkIf hasExports {
     enable = true;
