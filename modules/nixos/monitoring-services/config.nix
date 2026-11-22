@@ -40,6 +40,8 @@ in
       enable = true;
       dataDir = "${cfg.dataDir}/grafana";
       settings = {
+        # Show the provisioned overview instead of Grafana's empty welcome page.
+        dashboards.default_home_dashboard_path = "${grafanaDashboardsDir}/nixos-systems-health.json";
         server = {
           http_addr = "127.0.0.1";
           http_port = cfg.grafana.httpPort;

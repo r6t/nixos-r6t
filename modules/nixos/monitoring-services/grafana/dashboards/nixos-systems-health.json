@@ -4,10 +4,16 @@
   "tags": ["nixos", "systems"],
   "timezone": "browser",
   "schemaVersion": 38,
-  "version": 6,
+  "version": 7,
   "editable": true,
   "refresh": "30s",
   "links": [
+    {
+      "title": "All Dashboards",
+      "url": "/dashboards",
+      "type": "link",
+      "icon": "dashboard"
+    },
     {
       "title": "Incus Containers",
       "url": "/d/r6-incus-containers",

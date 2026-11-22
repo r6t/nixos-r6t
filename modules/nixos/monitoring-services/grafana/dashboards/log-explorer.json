@@ -4,7 +4,7 @@
   "tags": ["nixos", "logs"],
   "timezone": "browser",
   "schemaVersion": 38,
-  "version": 3,
+  "version": 4,
   "editable": true,
   "refresh": "30s",
   "links": [
@@ -172,11 +172,12 @@
       "id": 41,
       "type": "logs",
       "title": "System Failures & Crashes",
+      "description": "Matches failure text outside Loki/Grafana query fields, including URL query parameters, so search telemetry cannot match itself. Original messages remain in Filtered Log Stream.",
       "datasource": "Loki",
       "gridPos": { "x": 0, "y": 6, "w": 24, "h": 6 },
       "targets": [
         {
-          "expr": "{host=~\"$host\"} |~ \"(?i)out of memory|oom-kill|segfault|failed with result|core dumped|panic|kernel oops\"",
+          "expr": "{host=~\"$host\"} |~ \"(?i)out of memory|oom-kill|segfault|failed with result|core dumped|panic|kernel oops\" | line_format `{{ if or (eq .unit \"loki.service\") (eq .unit \"grafana.service\") }}{{ regexReplaceAll \"\\\\bquery=(?:\\\"(?:\\\\\\\\.|[^\\\"\\\\\\\\])*\\\"|[^&\\\\s\\\"\\\\\\\\]+)\" (__line__) \"query=<omitted>\" }}{{ else }}{{ __line__ }}{{ end }}` |~ \"(?i)out of memory|oom-kill|segfault|failed with result|core dumped|panic|kernel oops\"",
           "refId": "A"
         }
       ],

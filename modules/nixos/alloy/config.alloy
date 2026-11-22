@@ -6,6 +6,13 @@ loki.relabel "journal" {
     source_labels = ["__journal__systemd_unit"]
     target_label  = "unit"
   }
+  // Each login creates a new session-N.scope; don't index its counter.
+  rule {
+    source_labels = ["unit"]
+    regex         = "session-[0-9]+\\.scope"
+    replacement   = "session.scope"
+    target_label  = "unit"
+  }
   rule {
     source_labels = ["__journal__hostname"]
     target_label  = "host"

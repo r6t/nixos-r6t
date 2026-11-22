@@ -7,6 +7,14 @@ let
 in
 {
   flake.checks.${linuxSystem} = {
+    monitoring-tests = pkgs.runCommand "monitoring-tests" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+      python3 -B -m unittest discover -s ${../modules/nixos/monitoring-services} -p 'test_*.py'
+      touch "$out"
+    '';
+    alloy-tests = pkgs.runCommand "alloy-tests" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+      python3 -B -m unittest discover -s ${../modules/nixos/alloy} -p 'test_*.py'
+      touch "$out"
+    '';
     immich-sharing-tests = pkgs.runCommand "immich-sharing-tests" { nativeBuildInputs = [ pkgs.python3 pkgs.nodejs ]; } ''
       python3 -B -m unittest discover -s ${../modules/nixos/immich-public-proxy} -p 'test_*.py'
       node --test ${../pkgs/immich-public-proxy}/redact.test.cjs

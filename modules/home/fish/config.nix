@@ -137,7 +137,8 @@ wrapHome {
             echo "Error: run from a myrepos workspace root containing .mrconfig"
             return 2
           end
-          set -l cmd mr --config .mrconfig -d . run git commit $argv
+          # Guard so repos with nothing staged exit 0 instead of failing the run.
+          set -l cmd mr --config .mrconfig -d . run sh -c 'git diff --cached --quiet || git commit "$@"' _ $argv
           echo command (string join " " -- (string escape -- $cmd))
           command $cmd
         '';
