@@ -11,8 +11,7 @@
         wl-clipboard
       ]
       ++ lib.optionals config.mine.kde.tablet [
-        maliit-framework # Wayland on-screen keyboard framework
-        maliit-keyboard # Wayland on-screen keyboard for Plasma
+        kdePackages.plasma-keyboard # Wayland on-screen keyboard for Plasma
       ];
     environment.plasma6.excludePackages = with pkgs.kdePackages; [
       dolphin

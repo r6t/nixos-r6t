@@ -57,8 +57,8 @@ in
             kdePackages.qtwayland # KDE app support + https://wiki.hyprland.org/hyprland-wiki/pages/Nvidia/
             rar # Krusader support
           ];
-          # Note: maliit on-screen keyboard packages (maliit-framework, maliit-keyboard)
-          # are installed system-wide by mine.kde.tablet — not here. The kde-apps.tablet
+          # Note: the on-screen keyboard (plasma-keyboard) is installed
+          # system-wide by mine.kde.tablet — not here. The kde-apps.tablet
           # option remains here for any future home-manager-side tablet tweaks.
         };
 
