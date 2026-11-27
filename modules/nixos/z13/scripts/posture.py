@@ -143,11 +143,16 @@ def restart_osk():
     the input method only on a crash exit: SIGKILL, never SIGTERM, because
     plasma-keyboard exits cleanly on SIGTERM and KWin then leaves it dead."""
     # Fire-and-forget: the process is detached on purpose, so pylint's
-    # consider-using-with does not apply.
-    subprocess.Popen(  # pylint: disable=consider-using-with
-        ["sh", "-c", "sleep 2; pkill -KILL -u $(id -u) -x plasma-keyboard"],
-        start_new_session=True,
-    )
+    # consider-using-with does not apply. A failure here must never take the
+    # posture daemon down — the OSK just keeps its stale geometry until the
+    # next posture change.
+    try:
+        subprocess.Popen(  # pylint: disable=consider-using-with
+            ["sh", "-c", "sleep 2; pkill -KILL -u $(id -u) -x plasma-keyboard"],
+            start_new_session=True,
+        )
+    except OSError as exc:
+        log.warning("OSK restart skipped: %s", exc)
 
 
 def main():

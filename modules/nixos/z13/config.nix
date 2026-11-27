@@ -95,7 +95,7 @@ in
       wantedBy = [ "graphical-session.target" ];
       after = [ "graphical-session.target" ];
       partOf = [ "graphical-session.target" ];
-      path = [ pkgs.kdePackages.libkscreen pkgs.glib pkgs.procps ];
+      path = [ pkgs.kdePackages.libkscreen pkgs.glib pkgs.procps pkgs.bash ];
       serviceConfig = {
         ExecStart = "${tabletPython}/bin/python ${postureScript}/bin/z13-posture --output ${tablet.eDPOutput} --tablet-scale ${tablet.tabletScale} --laptop-scale ${tablet.laptopScale}";
         Restart = "on-failure";
