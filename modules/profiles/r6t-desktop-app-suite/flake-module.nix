@@ -32,8 +32,6 @@ in
       ++ [
         ../../home/bitwarden/options.nix
         ../../home/bitwarden/config.nix
-        ../../home/darktable/options.nix
-        ../../home/darktable/config.nix
         ../../home/drawio/options.nix
         ../../home/drawio/config.nix
         ../../home/mpv/options.nix

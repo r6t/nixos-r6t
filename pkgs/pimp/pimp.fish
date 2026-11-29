@@ -27,7 +27,7 @@ set -g _pimp_media_ext \
 set -l dry_run 0
 set -l auto_yes 0
 set -l do_verify 1
-set -l cameras_root ""
+set -l cameras_root "$PIMP_CAMERAS_ROOT"
 set -l map_file ""
 
 # --- helpers ----------------------------------------------------------------
@@ -87,9 +87,6 @@ set -q _flag_yes; and set auto_yes 1
 set -q _flag_no_verify; and set do_verify 0
 set -q _flag_camera_map; and set map_file $_flag_camera_map
 set -q _flag_cameras_root; and set cameras_root $_flag_cameras_root
-if not set -q cameras_root[1]
-    set cameras_root $PIMP_CAMERAS_ROOT
-end
 if test -n "$cameras_root"
     set cameras_root (string replace -r '/+$' '' "$cameras_root")
 end
@@ -255,7 +252,7 @@ if test -z "$camera_choice"
     echo "$progname: no camera chosen" >&2
     return 3
 end
-if string match -q '*/*' "$camera_choice"
+if contains -- "$camera_choice" . ..; or string match -q '*/*' "$camera_choice"
     echo "$progname: camera must be a subdir name, not a path" >&2
     return 3
 end
@@ -265,11 +262,15 @@ if test -z "$cameras_root"
 end
 
 set -l dest_dir "$cameras_root/$camera_choice"
-if not test -d "$dest_dir"
+if command test "$source" -ef "$dest_dir"
+    echo "$progname: source and destination are the same directory" >&2
+    return 2
+end
+if not test -d "$dest_dir"; and test $dry_run -eq 0
     read -P "create '$dest_dir'? [y/N] " -l mk
     switch "$mk"
         case y Y yes
-            mkdir -p "$dest_dir"
+            mkdir -p -- "$dest_dir"; or return 1
         case '*'
             echo "aborted"
             return 0
@@ -285,7 +286,8 @@ end
 
 set -l move_names
 set -l dup_names
-set -l clash_lines
+set -l clash_names
+set -l clash_targets
 
 for f in $src_files
     set -l name (basename "$f")
@@ -300,18 +302,20 @@ for f in $src_files
         set -l target ""
         while true
             set -l cand "$stem-$n$ext"
-            if not contains -- "$cand" $dest_names
+            # Reserve names from the whole card, even files not planned yet.
+            if not contains -- "$cand" $dest_names; and not test -e "$source/$cand"
                 set target "$cand"
                 break
             end
             set n (math $n + 1)
         end
         set -a dest_names "$target"
-        set -a clash_lines "$name → $target"
+        set -a clash_names "$name"
+        set -a clash_targets "$target"
     end
 end
 
-if test (count $move_names) -eq 0; and test (count $dup_names) -eq 0; and test (count $clash_lines) -eq 0
+if test (count $move_names) -eq 0; and test (count $dup_names) -eq 0; and test (count $clash_names) -eq 0
     echo "nothing to do — card already fully imported"
     return 0
 end
@@ -320,9 +324,9 @@ echo
 echo "plan:"
 printf '  copy        %d new files\n' (count $move_names)
 printf '  skip-dup    %d already present\n' (count $dup_names)
-printf '  save-as     %d name clashes\n' (count $clash_lines)
-for l in $clash_lines
-    echo "  ! $l"
+printf '  save-as     %d name clashes\n' (count $clash_names)
+for i in (seq (count $clash_names))
+    echo "  ! $clash_names[$i] → $clash_targets[$i]"
 end
 
 if test $dry_run -eq 1
@@ -345,50 +349,33 @@ set -l dup_removed 0
 set -l saved 0
 set -l failed 0
 
-if test (count $move_names) -gt 0
-    rsync -a --ignore-existing "$source/" "$dest_dir/"
-end
-
-for name in $move_names
-    set -l ok 1
-    if test $do_verify -eq 1
-        cmp -s "$source/$name" "$dest_dir/$name"; or set ok 0
+# Publish a complete file without replacing one that arrived after the preview.
+set -l names $move_names $clash_names
+set -l targets $move_names $clash_targets
+for i in (seq (count $names))
+    set -l src "$source/$names[$i]"
+    set -l tmp (mktemp --tmpdir="$dest_dir" .pimp-XXXXXXXX.tmp); or return 1
+    if cp --preserve=timestamps,mode -- "$src" "$tmp"
+        and begin; test $do_verify -eq 0; or cmp -s -- "$src" "$tmp"; end
+        and mv -T --update=none-fail -- "$tmp" "$dest_dir/$targets[$i]"
+        and rm -- "$src"
+        if test "$names[$i]" = "$targets[$i]"
+            set moved (math $moved + 1)
+        else
+            set saved (math $saved + 1)
+        end
     else
-        test -f "$dest_dir/$name"; or set ok 0
-    end
-    if test $ok -eq 1
-        rm -- "$source/$name"
-        set moved (math $moved + 1)
-    else
-        echo "! verify failed: $name (left on card)"
+        rm -f -- "$tmp"
+        echo "! import failed: $names[$i] (left on card)" >&2
         set failed (math $failed + 1)
     end
 end
 
 for name in $dup_names
-    rm -- "$source/$name"
-    set dup_removed (math $dup_removed + 1)
-end
-
-for line in $clash_lines
-    set -l parts (string split ' → ' "$line")
-    set -l name $parts[1]
-    set -l target $parts[2]
-    if not rsync -a "$source/$name" "$dest_dir/$target"
-        echo "! copy failed: $name (left on card)"
-        set failed (math $failed + 1)
-        continue
-    end
-    set -l ok 1
-    if test $do_verify -eq 1
-        cmp -s "$source/$name" "$dest_dir/$target"; or set ok 0
-    end
-    if test $ok -eq 1
-        rm -- "$source/$name"
-        set saved (math $saved + 1)
-        echo "! collision: $name → $target"
+    if cmp -s -- "$source/$name" "$dest_dir/$name"; and rm -- "$source/$name"
+        set dup_removed (math $dup_removed + 1)
     else
-        echo "! verify failed: $name (left on card)"
+        echo "! duplicate changed or could not be removed: $name (left on card)" >&2
         set failed (math $failed + 1)
     end
 end

@@ -7,32 +7,24 @@ in
 {
   config = lib.mkMerge [
     {
-      home-manager.users.${userConfig.username} = {
-        home.packages = with pkgs; [
-          darktable
-          # sqlite3 for darktable maintenance scripts
-          sqlite-interactive
-        ];
-      };
+      assertions = [{
+        assertion = !(cfg.enableRusticl && cfg.enableRocmOpenCL);
+        message = "Select only one darktable OpenCL driver (Rusticl or ROCm).";
+      }];
+
+      home-manager.users.${userConfig.username}.home.packages = [
+        cfg.package
+        pkgs.sqlite-interactive # darktable database maintenance
+      ] ++ lib.optional (cfg.enableRusticl || cfg.enableRocmOpenCL) pkgs.clinfo;
     }
 
-    (lib.mkIf cfg.enableRusticl {
+    (lib.mkIf (cfg.enableRusticl || cfg.enableRocmOpenCL) {
       hardware.graphics = {
         enable = true;
-        extraPackages = with pkgs; [
-          mesa.opencl # RusticL OpenCL for AMD
-        ];
+        extraPackages = if cfg.enableRusticl then [ pkgs.mesa.opencl ] else [ pkgs.rocmPackages.clr.icd ];
       };
 
-      environment.variables = {
-        RUSTICL_ENABLE = "radeonsi";
-      };
-
-      home-manager.users.${userConfig.username} = {
-        home.packages = with pkgs; [
-          clinfo
-        ];
-      };
+      environment.variables.RUSTICL_ENABLE = lib.mkIf cfg.enableRusticl "radeonsi";
     })
   ];
 }
