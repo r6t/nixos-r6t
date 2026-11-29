@@ -3,23 +3,19 @@
 #
 # Moves card media into a per-camera directory without ever overwriting:
 #   - files absent at the destination are copied and verified
-#   - files byte-identical to an existing one are dropped from the card
+#   - files byte-identical to an existing one (including a prior -N rename)
+#     are dropped from the card, so reruns are uneventful
 #   - files whose name exists with different bytes get a -1/-2/... suffix
 # Card copies are deleted only after a successful, verified copy.
 #
-# Camera detection samples up to 5 files' EXIF model and maps it to a
-# subdirectory (see camera map below). Everything is confirmed in an
-# interactive preview before any transfer starts.
+# With no arguments, pimp finds the mounted camera card, reads the body from
+# EXIF, and routes into a directory named exactly like the EXIF model
+# (e.g. OM-1MarkII). One body per card is assumed; a mixed card stops for review.
 
 set -g progname (basename (status filename))
 
-# Built-in fallback camera map: EXIF model<TAB>subdir name.
-# ~/.config/pimp/cameras.tsv or --camera-map take precedence.
-set -g _pimp_builtin_map \
-    "OM-1\tOM-1" \
-    "OM-1 Mark II\tOM-1 mk2" \
-    "OM-5\tOM-5" \
-    "OM-5 Mark II\tOM-5"
+# Optional overrides: EXIF model<TAB>subdir. By default the subdir IS the model.
+set -g _pimp_builtin_map
 
 set -g _pimp_media_ext \
     orf jpg jpeg mov mp4 avi mts png tif tiff dng rw2 nef cr2 cr3 arw raf
@@ -37,27 +33,25 @@ function _pimp_usage
     echo "                   [--camera-map FILE] [--cameras-root DIR] [--help]"
     echo
     echo "Move card media into a per-camera directory. Never overwrites."
-    echo "  source-dir        card media dir (auto-detected under /run/media)"
+    echo "  source-dir        card or media dir (auto-detected under /run/media)"
     echo "  --dry-run         print the plan and exit"
     echo "  --yes             skip the proceed prompt"
     echo "  --no-verify       skip cmp verification of copies"
-    echo "  --camera-map FILE exif-model<TAB>subdir table"
-    echo "                    (else ~/.config/pimp/cameras.tsv)"
+    echo "  --camera-map FILE exif-model<TAB>subdir table (default: subdir = model)"
     echo "  --cameras-root D  camera subdirs root (else \$PIMP_CAMERAS_ROOT)"
 end
 
-function _pimp_has_media -a dir
-    find "$dir" -maxdepth 1 -type f 2>/dev/null | while read -l f
-        set -l ext (string lower (string replace -- '.' '' (path extension "$f")))
-        if contains -- "$ext" $_pimp_media_ext
-            return 0
-        end
-    end
-    return 1
+function _pimp_is_media -a f
+    set -l ext (string lower (string replace -- '.' '' (path extension "$f")))
+    contains -- "$ext" $_pimp_media_ext
 end
 
-function _pimp_count_files -a dir
-    count (find "$dir" -maxdepth 1 -type f 2>/dev/null)
+function _pimp_media_under -a dir
+    find "$dir" -type f 2>/dev/null | while read -l f
+        if _pimp_is_media "$f"
+            echo "$f"
+        end
+    end
 end
 
 function _pimp_model_to_dir -a model
@@ -68,7 +62,8 @@ function _pimp_model_to_dir -a model
             return 0
         end
     end
-    return 1
+    # Identity default: the directory is named exactly like the EXIF model.
+    echo "$model"
 end
 
 # --- CLI --------------------------------------------------------------------
@@ -107,80 +102,74 @@ else
 end
 
 # --- source -----------------------------------------------------------------
+# Either an explicit directory, or auto-detect a single mounted camera card.
 
-set -l source ""
+set -l src_files
+set -l card_label ""
+
 if set -q argv[1]
-    set source $argv[1]
+    set -l source $argv[1]
     if not test -d "$source"
         echo "$progname: source '$source' is not a directory" >&2
         return 2
     end
+    set src_files (_pimp_media_under "$source" | sort)
+    set card_label "$source"
 else
-    set -l candidates
-    for m in /run/media/$USER/* /media/$USER/*
-        if test -d "$m"
-            find "$m" -maxdepth 5 -type d 2>/dev/null | while read -l d
-                if _pimp_has_media "$d"
-                    set -a candidates "$d"
-                end
+    # Mounted removable volumes under the usual automount roots. Iterate real
+    # directory entries (handles spaces in labels) and keep actual mountpoints.
+    set -l cards
+    set -l empty_cards
+    for base in "/run/media/$USER" "/media/$USER"
+        test -d "$base"; or continue
+        for m in "$base"/*
+            test -d "$m"; or continue
+            mountpoint -q "$m"; or continue
+            set -l n (count (_pimp_media_under "$m"))
+            if test $n -gt 0
+                set -a cards "$m"
+            else if test -d "$m/DCIM"
+                set -a empty_cards "$m"
             end
         end
     end
-    # pick the candidate with the most direct media files (tie: deepest)
-    set -l best ""
-    set -l best_count -1
-    set -l best_depth -1
-    for c in $candidates
-        set -l n (_pimp_count_files "$c")
-        set -l depth (count (string split / "$c"))
-        if test $n -gt $best_count; or test $n -eq $best_count; and test $depth -gt $best_depth
-            set best "$c"
-            set best_count $n
-            set best_depth $depth
+
+    if test (count $cards) -eq 0
+        if test (count $empty_cards) -gt 0
+            echo "nothing to do — card already imported ($empty_cards[1])"
+            return 0
         end
-    end
-    set source $best
-    set -l others
-    for c in $candidates
-        if test "$c" != "$best"; and test (count (find "$c" -maxdepth 1 -type f 2>/dev/null)) -gt 0
-            set -a others "$c"
+        echo "$progname: no camera card with media found under /run/media/$USER" >&2
+        return 3
+    else if test (count $cards) -eq 1
+        set card_label $cards[1]
+    else
+        echo "cards:"
+        set -l i 0
+        for c in $cards
+            set i (math $i + 1)
+            printf '  %2d: %s\n' $i "$c"
         end
+        read -P "card> " -l pick
+        if not string match -qr '^[0-9]+$' "$pick"; or not set -q cards[$pick]
+            echo "$progname: no card chosen" >&2
+            return 3
+        end
+        set card_label $cards[$pick]
     end
-    if test (count $others) -gt 0
-        echo "! other media dirs on card: "(string join ", " $others) >&2
-    end
+    set src_files (_pimp_media_under "$card_label" | sort)
 end
 
-if test -z "$source"
-    echo "$progname: no media found under /run/media/$USER — pass a source dir" >&2
-    return 3
-end
-
-set -l src_files (find "$source" -maxdepth 1 -type f 2>/dev/null | sort)
 if test (count $src_files) -eq 0
-    echo "$progname: no files in '$source'" >&2
-    return 3
+    echo "nothing to do — no media in '$card_label' (already imported?)"
+    return 0
 end
 
-# --- refinement prompt -------------------------------------------------------
-
-echo "source: $source ($(count $src_files) files)"
-read -P "source> " -l refined_source
-if test -z "$refined_source"
-    set refined_source $source
-end
-if not test -d "$refined_source"
-    echo "$progname: '$refined_source' is not a directory" >&2
-    return 2
-end
-set source $refined_source
-set src_files (find "$source" -maxdepth 1 -type f 2>/dev/null | sort)
-
-# --- camera detection --------------------------------------------------------
+# --- camera detection -------------------------------------------------------
 
 set -l nfiles (count $src_files)
 set -l sampled
-if test $nfiles -le 5
+if test $nfiles -le 9
     set sampled $src_files
 else
     set sampled \
@@ -197,7 +186,6 @@ if command -q exiftool
         set -a models (exiftool -q -s3 -Model "$f" 2>/dev/null | string trim)
     end
 end
-
 set -l unique_models
 for m in $models
     if test -n "$m"; and not contains -- "$m" $unique_models
@@ -205,67 +193,35 @@ for m in $models
     end
 end
 
-set -l exif_model ""
+if test (count $unique_models) -gt 1
+    echo "$progname: mixed camera bodies on one card: "(string join ", " $unique_models) >&2
+    echo "  expected a single body per card; split the card and rerun" >&2
+    return 2
+end
+
+set -l camera ""
 if test (count $unique_models) -eq 1
-    set exif_model $unique_models[1]
-else if test (count $unique_models) -gt 1
-    echo "! mixed camera models on card: "(string join ", " $unique_models) >&2
+    set camera (_pimp_model_to_dir "$unique_models[1]")
+    echo "camera: $unique_models[1] → '$camera'"
+else
+    echo "! could not read a camera model from EXIF — name the destination subdir" >&2
+    read -P "camera> " camera
 end
 
-set -l camera_dirs
-if test -n "$cameras_root"; and test -d "$cameras_root"
-    set camera_dirs (find "$cameras_root" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | string replace "$cameras_root/" "")
-end
-
-set -l suggested ""
-if test -n "$exif_model"
-    set suggested (_pimp_model_to_dir "$exif_model")
-    if test -z "$suggested"
-        echo "! unknown camera model '$exif_model' — pick from the list" >&2
-    end
-end
-
-if test -n "$suggested"
-    echo "camera: $exif_model → '$suggested'"
-end
-if test (count $camera_dirs) -gt 0
-    echo "cameras:"
-    set -l i 0
-    for d in $camera_dirs
-        set i (math $i + 1)
-        if test "$d" = "$suggested"
-            printf '  %2d: %s  (detected)\n' $i "$d"
-        else
-            printf '  %2d: %s\n' $i "$d"
-        end
-    end
-end
-
-read -P "camera> " -l camera_choice
-if test -z "$camera_choice"
-    set camera_choice $suggested
-end
-if string match -qr '^[0-9]+$' "$camera_choice"
-    set camera_choice $camera_dirs[$camera_choice]
-end
-if test -z "$camera_choice"
+if test -z "$camera"
     echo "$progname: no camera chosen" >&2
     return 3
 end
-if contains -- "$camera_choice" . ..; or string match -q '*/*' "$camera_choice"
+if contains -- "$camera" . ..; or string match -q '*/*' "$camera"
     echo "$progname: camera must be a subdir name, not a path" >&2
-    return 3
+    return 2
 end
 if test -z "$cameras_root"
     echo "$progname: no cameras root set (--cameras-root or \$PIMP_CAMERAS_ROOT)" >&2
     return 3
 end
 
-set -l dest_dir "$cameras_root/$camera_choice"
-if command test "$source" -ef "$dest_dir"
-    echo "$progname: source and destination are the same directory" >&2
-    return 2
-end
+set -l dest_dir "$cameras_root/$camera"
 if not test -d "$dest_dir"; and test $dry_run -eq 0
     read -P "create '$dest_dir'? [y/N] " -l mk
     switch "$mk"
@@ -277,56 +233,90 @@ if not test -d "$dest_dir"; and test $dry_run -eq 0
     end
 end
 
-# --- plan --------------------------------------------------------------------
+# --- plan -------------------------------------------------------------------
+# One batch into one body directory. Source paths are absolute, so media spread
+# across several DCIM folders on the card is handled together.
 
 set -l dest_names
-for f in (find "$dest_dir" -maxdepth 1 -type f 2>/dev/null)
-    set -a dest_names (basename "$f")
+if test -d "$dest_dir"
+    for f in (find "$dest_dir" -maxdepth 1 -type f 2>/dev/null)
+        set -a dest_names (basename "$f")
+    end
 end
 
-set -l move_names
-set -l dup_names
-set -l clash_names
-set -l clash_targets
+set -l plan_src
+set -l plan_target
+set -l plan_kind
+set -l card_names
+for f in $src_files
+    set -a card_names (basename "$f")
+end
 
 for f in $src_files
     set -l name (basename "$f")
     if not contains -- "$name" $dest_names
-        set -a move_names "$name"
+        set -a plan_src "$f"; set -a plan_target "$name"; set -a plan_kind new
+        set -a dest_names "$name"
     else if cmp -s "$f" "$dest_dir/$name"
-        set -a dup_names "$name"
+        set -a plan_src "$f"; set -a plan_target "$name"; set -a plan_kind dup
     else
+        # Name taken by different bytes. If a prior -N rename is byte-identical
+        # to this file, it was already imported on an earlier run: drop it.
         set -l ext (path extension "$name")
         set -l stem (string replace -r (string escape --style=regex -- "$ext")'$' '' "$name")
+        set -l already ""
         set -l n 1
-        set -l target ""
-        while true
-            set -l cand "$stem-$n$ext"
-            # Reserve names from the whole card, even files not planned yet.
-            if not contains -- "$cand" $dest_names; and not test -e "$source/$cand"
-                set target "$cand"
+        while test -e "$dest_dir/$stem-$n$ext"
+            if cmp -s "$f" "$dest_dir/$stem-$n$ext"
+                set already "$stem-$n$ext"
                 break
             end
             set n (math $n + 1)
         end
-        set -a dest_names "$target"
-        set -a clash_names "$name"
-        set -a clash_targets "$target"
+        if test -n "$already"
+            set -a plan_src "$f"; set -a plan_target "$already"; set -a plan_kind dup
+        else
+            set -l target ""
+            set -l n 1
+            while true
+                set -l cand "$stem-$n$ext"
+                # Reserve names from the whole card, even files not planned yet.
+                if not contains -- "$cand" $dest_names; and not contains -- "$cand" $card_names
+                    set target "$cand"
+                    break
+                end
+                set n (math $n + 1)
+            end
+            set -a dest_names "$target"
+            set -a plan_src "$f"; set -a plan_target "$target"; set -a plan_kind clash
+        end
     end
 end
 
-if test (count $move_names) -eq 0; and test (count $dup_names) -eq 0; and test (count $clash_names) -eq 0
-    echo "nothing to do — card already fully imported"
-    return 0
-end
+set -l n_new (count (string match -r '^new$' $plan_kind))
+set -l n_dup (count (string match -r '^dup$' $plan_kind))
+set -l n_clash (count (string match -r '^clash$' $plan_kind))
 
 echo
+echo "card:   $card_label"
+echo "dest:   $dest_dir"
+echo "files:  $nfiles"
 echo "plan:"
-printf '  copy        %d new files\n' (count $move_names)
-printf '  skip-dup    %d already present\n' (count $dup_names)
-printf '  save-as     %d name clashes\n' (count $clash_names)
-for i in (seq (count $clash_names))
-    echo "  ! $clash_names[$i] → $clash_targets[$i]"
+printf '  copy        %d new files\n' $n_new
+printf '  skip-dup    %d already imported\n' $n_dup
+printf '  save-as     %d name clashes\n' $n_clash
+for i in (seq (count $plan_kind))
+    if test "$plan_kind[$i]" = clash
+        echo "  ! "(basename "$plan_src[$i]")" → $plan_target[$i]"
+    end
+end
+
+if test $n_new -eq 0; and test $n_clash -eq 0
+    if test $n_dup -eq 0
+        echo "nothing to do — card already fully imported"
+        return 0
+    end
+    echo "only already-imported duplicates remain; they will be cleared from the card"
 end
 
 if test $dry_run -eq 1
@@ -335,8 +325,8 @@ if test $dry_run -eq 1
 end
 
 if test $auto_yes -eq 0
-    read -P "Proceed? [Y/n] " -l ans
-    if test -n "$ans"; and not string match -qi 'y*' "$ans"
+    read -P "Proceed? [y/N] " -l ans
+    if not string match -qi 'y*' "$ans"
         echo "aborted"
         return 0
     end
@@ -349,39 +339,42 @@ set -l dup_removed 0
 set -l saved 0
 set -l failed 0
 
-# Publish a complete file without replacing one that arrived after the preview.
-set -l names $move_names $clash_names
-set -l targets $move_names $clash_targets
-for i in (seq (count $names))
-    set -l src "$source/$names[$i]"
+for i in (seq (count $plan_src))
+    set -l src "$plan_src[$i]"
+    set -l target "$plan_target[$i]"
+    set -l kind "$plan_kind[$i]"
+
+    if test "$kind" = dup
+        if cmp -s -- "$src" "$dest_dir/$target"; and rm -- "$src"
+            set dup_removed (math $dup_removed + 1)
+        else
+            echo "! duplicate changed or could not be removed: "(basename "$src")" (left on card)" >&2
+            set failed (math $failed + 1)
+        end
+        continue
+    end
+
+    # Publish a complete file without replacing one that arrived after the preview.
     set -l tmp (mktemp --tmpdir="$dest_dir" .pimp-XXXXXXXX.tmp); or return 1
     if cp --preserve=timestamps,mode -- "$src" "$tmp"
         and begin; test $do_verify -eq 0; or cmp -s -- "$src" "$tmp"; end
-        and mv -T --update=none-fail -- "$tmp" "$dest_dir/$targets[$i]"
+        and mv -T --update=none-fail -- "$tmp" "$dest_dir/$target"
         and rm -- "$src"
-        if test "$names[$i]" = "$targets[$i]"
-            set moved (math $moved + 1)
-        else
+        if test "$kind" = clash
             set saved (math $saved + 1)
+        else
+            set moved (math $moved + 1)
         end
     else
         rm -f -- "$tmp"
-        echo "! import failed: $names[$i] (left on card)" >&2
-        set failed (math $failed + 1)
-    end
-end
-
-for name in $dup_names
-    if cmp -s -- "$source/$name" "$dest_dir/$name"; and rm -- "$source/$name"
-        set dup_removed (math $dup_removed + 1)
-    else
-        echo "! duplicate changed or could not be removed: $name (left on card)" >&2
+        echo "! import failed: "(basename "$src")" (left on card)" >&2
         set failed (math $failed + 1)
     end
 end
 
 echo
 echo "done: moved $moved, skipped-dups $dup_removed, collision-saved $saved"
+echo "add to darktable: $dest_dir"
 if test $failed -gt 0
     echo "failed: $failed (left on card)"
     return 1

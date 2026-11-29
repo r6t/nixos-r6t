@@ -13,13 +13,14 @@
 
     cameras = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
-      default = {
-        "OM-1" = "OM-1";
-        "OM-1 Mark II" = "OM-1 mk2";
-        "OM-5" = "OM-5";
-        "OM-5 Mark II" = "OM-5";
-      };
-      description = "EXIF model to subdirectory mapping, rendered to ~/.config/pimp/cameras.tsv.";
+      default = { };
+      example = { "OM-1MarkII" = "OM-1MarkII"; };
+      description = ''
+        Optional EXIF model to subdirectory overrides, rendered to
+        ~/.config/pimp/cameras.tsv. By default the destination subdirectory is
+        named exactly like the EXIF model (e.g. OM-1MarkII), so camera folders
+        match the body string and no mapping is needed.
+      '';
     };
   };
 }

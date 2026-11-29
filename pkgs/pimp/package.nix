@@ -6,6 +6,7 @@
 , lib
 , makeWrapper
 , stdenv
+, util-linux
 }:
 
 stdenv.mkDerivation {
@@ -23,7 +24,7 @@ stdenv.mkDerivation {
     install -Dm755 ${./pimp.fish} $out/bin/pimp
     substituteInPlace $out/bin/pimp --replace-fail '#!/usr/bin/env fish' '#!${lib.getExe fish}'
     wrapProgram $out/bin/pimp \
-      --prefix PATH : ${lib.makeBinPath [ coreutils diffutils exiftool findutils ]}
+      --prefix PATH : ${lib.makeBinPath [ coreutils diffutils exiftool findutils util-linux ]}
 
     runHook postInstall
   '';
@@ -37,11 +38,20 @@ stdenv.mkDerivation {
     echo old > "$dest/P.ORF"
     echo first > card/P.ORF
     echo second > card/P-1.ORF
-    printf '\nbody\n' | "$out/bin/pimp" --yes card
+    printf 'body\n' | "$out/bin/pimp" --yes card
     test "$(cat "$dest/P.ORF")" = old
     test "$(cat "$dest/P-1.ORF")" = second
     test "$(cat "$dest/P-2.ORF")" = first
     test -z "$(ls -A card)"
+    # Rerun on an emptied card is a no-op.
+    "$out/bin/pimp" --yes card
+    # A card file already imported under a -N suffix is dropped, not re-saved.
+    mkdir -p card2
+    echo first > card2/P.ORF
+    printf 'body\n' | "$out/bin/pimp" --yes card2
+    test -z "$(ls -A card2)"
+    test "$(cat "$dest/P-2.ORF")" = first
+    test ! -e "$dest/P-3.ORF"
     runHook postInstallCheck
   '';
 
