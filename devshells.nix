@@ -136,8 +136,11 @@ in
       (chromaprint.override { withTools = true; }) # Includes fpcalc.
       yt-dlp
       qobuz-dl
+      ffmpeg
+      flac
       (python3.withPackages (ps: with ps; [
         audible-cli
+        pytest
       ]))
     ];
   };
