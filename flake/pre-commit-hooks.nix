@@ -29,7 +29,21 @@ let
       excludes = [ ".*hardware-configuration\\.nix$" ];
     };
     prettier.enable = true;
-    black.enable = true;
+    # Vendored third-party HA integrations (appdaemons repo:
+    # hass-config/custom_components/) must stay byte-identical to upstream
+    # releases; the python formatters/linter would rewrite them.
+    black = {
+      enable = true;
+      excludes = [ "^hass-config/custom_components/" ];
+    };
+    isort = {
+      enable = true;
+      excludes = [ "^hass-config/custom_components/" ];
+    };
+    pylint = {
+      enable = true;
+      excludes = [ "^hass-config/custom_components/" ];
+    };
     check-added-large-files.enable = true;
     check-case-conflicts.enable = true;
     check-json.enable = true;
@@ -43,16 +57,23 @@ let
     detect-private-keys.enable = true;
     end-of-file-fixer = {
       enable = true;
-      excludes = [ ".*\\.(diff|patch|svg)$" ];
+      excludes = [
+        ".*\\.(diff|patch|svg)$"
+        "^hass-config/custom_components/"
+      ];
     };
     fix-byte-order-marker.enable = true;
-    isort.enable = true;
-    mixed-line-endings.enable = true;
+    mixed-line-endings = {
+      enable = true;
+      excludes = [ "^hass-config/custom_components/" ];
+    };
     eslint.enable = true;
-    pylint.enable = true;
     trim-trailing-whitespace = {
       enable = true;
-      excludes = [ ".*\\.(diff|md|patch|svg)$" ];
+      excludes = [
+        ".*\\.(diff|md|patch|svg)$"
+        "^hass-config/custom_components/"
+      ];
     };
   } // boundaryHook // extraHooks;
 in
