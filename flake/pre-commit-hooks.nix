@@ -48,7 +48,12 @@ let
     check-case-conflicts.enable = true;
     check-json.enable = true;
     check-merge-conflicts.enable = true;
-    check-shebang-scripts-are-executable.enable = true;
+    check-shebang-scripts-are-executable = {
+      enable = true;
+      # Vendored integrations can ship modules with a shebang but no exec bit
+      # (gtfs2's requests_testadapter.py does); keep them upstream-identical.
+      excludes = [ "^hass-config/custom_components/" ];
+    };
     check-symlinks.enable = true;
     check-yaml = {
       enable = true;
