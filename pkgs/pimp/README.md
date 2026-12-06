@@ -4,16 +4,20 @@ Collision-safe import of camera-card media into a per-camera directory.
 Never overwrites: new files are copied and verified, byte-identical files
 are dropped from the card, and same-name/different-byte files get a `-N`
 suffix before the extension. Card copies are deleted only after a verified
-copy.
+copy. Reports per-file progress while importing; after a fully successful
+run it unmounts (and, where the reader supports it, powers off) an
+auto-detected card so it can be removed safely. Explicit-source runs leave
+the source mounted.
 
-Camera detection samples up to 5 files' EXIF model and maps it to a
-subdirectory via a `model<TAB>dirname` table. Priority: `--camera-map`,
-`~/.config/pimp/cameras.tsv`, built-in table, then a numbered menu of the
-directories under `--cameras-root`.
+Camera detection samples up to 5 files' EXIF model; the destination
+subdirectory is named exactly like the model (e.g. `OM-1MarkII`). An
+optional `model<TAB>dirname` table changes that mapping. Priority:
+`--camera-map`, `~/.config/pimp/cameras.tsv`, then the identity default.
+One camera body per card; a mixed card stops for review.
 
 ```fish
-pimp                          # auto-detect card, preview, ask, move
-pimp /run/media/r6t/SD/DCIM/100OLYMP   # explicit source
+pimp                          # auto-detect card, preview, ask, move, eject
+pimp /run/media/r6t/SD/DCIM/100OLYMP   # explicit source (not unmounted)
 pimp --dry-run                # preview only
 pimp --yes                    # skip the proceed prompt
 pimp --no-verify              # skip cmp readback of copies

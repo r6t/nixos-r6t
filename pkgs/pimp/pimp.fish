@@ -25,6 +25,7 @@ set -l auto_yes 0
 set -l do_verify 1
 set -l cameras_root "$PIMP_CAMERAS_ROOT"
 set -l map_file ""
+set -l auto_card 0
 
 # --- helpers ----------------------------------------------------------------
 
@@ -157,6 +158,7 @@ else
         end
         set card_label $cards[$pick]
     end
+    set auto_card 1
     set src_files (_pimp_media_under "$card_label" | sort)
 end
 
@@ -339,10 +341,16 @@ set -l dup_removed 0
 set -l saved 0
 set -l failed 0
 
-for i in (seq (count $plan_src))
+set -l total (count $plan_src)
+echo "importing $total files → $dest_dir"
+
+for i in (seq $total)
     set -l src "$plan_src[$i]"
     set -l target "$plan_target[$i]"
     set -l kind "$plan_kind[$i]"
+
+    printf '\r  %d/%d (%d%%)  %s                         ' \
+        $i $total (math "round(100*$i/$total)") (basename "$src")
 
     if test "$kind" = dup
         if cmp -s -- "$src" "$dest_dir/$target"; and rm -- "$src"
@@ -372,11 +380,37 @@ for i in (seq (count $plan_src))
     end
 end
 
-echo
+printf '\r                                                                      \r'
+
 echo "done: moved $moved, skipped-dups $dup_removed, collision-saved $saved"
 echo "add to darktable: $dest_dir"
 if test $failed -gt 0
     echo "failed: $failed (left on card)"
     return 1
+end
+
+# Auto-detected cards are unmounted (and, if the reader supports it, powered
+# off) so the card can be safely removed. Explicit source args stay mounted.
+if test $auto_card -eq 1
+    if not mountpoint -q "$card_label"
+        echo "card already unmounted"
+    else
+        set -l dev (findmnt -rn -o SOURCE -T "$card_label")
+        if test -n "$dev"; and command -q udisksctl
+            echo "unmounting card ($dev)"
+            sync
+            if udisksctl unmount -b "$dev" >/dev/null 2>&1
+                if udisksctl power-off -b "$dev" >/dev/null 2>&1
+                    echo "card powered off — safe to remove"
+                else
+                    echo "card unmounted — safe to remove"
+                end
+            else
+                echo "! could not unmount card at '$card_label' — eject manually before removing" >&2
+            end
+        else
+            echo "! could not unmount card at '$card_label' — eject manually before removing" >&2
+        end
+    end
 end
 return 0

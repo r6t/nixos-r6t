@@ -6,6 +6,7 @@
 , lib
 , makeWrapper
 , stdenv
+, udisks2
 , util-linux
 }:
 
@@ -24,7 +25,7 @@ stdenv.mkDerivation {
     install -Dm755 ${./pimp.fish} $out/bin/pimp
     substituteInPlace $out/bin/pimp --replace-fail '#!/usr/bin/env fish' '#!${lib.getExe fish}'
     wrapProgram $out/bin/pimp \
-      --prefix PATH : ${lib.makeBinPath [ coreutils diffutils exiftool findutils util-linux ]}
+      --prefix PATH : ${lib.makeBinPath [ coreutils diffutils exiftool findutils udisks2 util-linux ]}
 
     runHook postInstall
   '';
