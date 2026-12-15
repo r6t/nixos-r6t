@@ -153,6 +153,7 @@ let
     deadnix
     nixpkgs-fmt
     python3Packages.pylint
+    ruff
     stylua
     statix
     yamlfmt
