@@ -29,6 +29,14 @@
           wayland.enable = true;
         };
       };
+      # Night light (DarkLight mode) fetches its location through geoclue. KDE's
+      # requester has no .desktop file for the demo agent to prompt on, so allow
+      # all clients unprompted instead (single-user hosts).
+      geoclue2 = {
+        enable = true;
+        enableDemoAgent = false;
+        whitelistedAgents = [ ];
+      };
       xserver = {
         enable = true;
         xkb = {

@@ -114,7 +114,6 @@ in
             enable = true;
             overrideConfig = true;
             krunner = {
-              activateWhenTypingOnDesktop = true;
               historyBehavior = "enableSuggestions"; # or disabled or enableAutoComplete
               position = "center";
               shortcuts.launch = "Meta";
@@ -250,7 +249,6 @@ in
               "ksmserver"."Reboot Without Confirmation" = "none,,Reboot Without Confirmation";
               "ksmserver"."Shut Down" = "none,,Shut Down";
               "kwin"."Activate Window Demanding Attention" = "Meta+Ctrl+A";
-              "kwin"."Edit Tiles" = "Meta+Shift+T";
               "kwin"."Overview" = "Meta+W";
               "kwin"."Grid View" = "Meta+E";
               "kwin"."Show Desktop" = "none";
@@ -333,14 +331,11 @@ in
               "kdeglobals"."General"."LastUsedCustomAccentColor" = palette.rgb.lightblue;
               "kdeglobals"."General"."TerminalApplication" = "alacritty";
               "kdeglobals"."General"."TerminalService" = "Alacritty.desktop";
-              "kdeglobals"."KDE"."widgetStyle" = "BreezeDark";
-              "kwinrc"."Plugins"."krohnkiteEnabled" = true;
               "kwinrc"."Desktops"."Number" = 2;
               "kwinrc"."Desktops"."Rows" = 1;
+              # KWin ≥6.7 dropped NightColor Mode/coordinates; night light now cycles
+              # via the system location (geoclue), so only the Active key remains.
               "kwinrc"."NightColor"."Active" = true;
-              "kwinrc"."NightColor"."LatitudeFixed" = 43.969;
-              "kwinrc"."NightColor"."LongitudeFixed" = "-121.127";
-              "kwinrc"."NightColor"."Mode" = "Location";
               "kwinrc"."WindowActions"."Wheel" = "changeOpacity";
               "kwinrc"."Windows"."DelayFocusInterval" = 0;
               "kwinrc"."Windows"."FocusPolicy" = "FocusFollowsMouse";
