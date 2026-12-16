@@ -1,13 +1,17 @@
-{ lib, userConfig, hostSlug ? "", sshzAddKeys ? [ ], isNixOS ? true, ... }:
+{ lib, config, userConfig, isNixOS ? true, ... }:
 
 let
+  # Read from the options rather than function args: config.nix is
+  # direct-imported by profiles (DENDRITIC.md), where only specialArgs and
+  # built-in module args exist and function defaults are not honored.
+  cfg = config.mine.home.zellij;
   wrapHome = import ../../lib/mkPortableHomeConfig.nix { inherit isNixOS userConfig; };
   p = (import ../../lib/palette.nix).zellijRgb;
 
   # The one persistent session per host. Named for the host (fish-main-ja,
   # fish-main-ml) so `zellij ls` and the session manager stay readable when
   # sessions are open on several machines at once; see options.nix hostSlug.
-  sessionName = "fish-main" + (if hostSlug == "" then "" else "-${hostSlug}");
+  sessionName = "fish-main" + (if cfg.hostSlug == "" then "" else "-${cfg.hostSlug}");
 
   # Expand a leading ~ here: the generated `ssh-add` arguments are shell-quoted
   # (paths may contain spaces), and quoting suppresses fish's own tilde
@@ -17,7 +21,7 @@ let
       if lib.hasPrefix "~/" k
       then "${userConfig.homeDirectory}/${lib.removePrefix "~/" k}"
       else k)
-    sshzAddKeys;
+    cfg.sshzAddKeys;
 
   # Oxocarbon theme — colors from modules/lib/palette.nix
   oxocarbonTheme = ''

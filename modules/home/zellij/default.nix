@@ -7,7 +7,6 @@ in
   imports = [ ./options.nix ];
 
   config = lib.mkIf cfg.enable (import ./config.nix {
-    inherit lib pkgs userConfig isNixOS;
-    inherit (cfg) hostSlug sshzAddKeys;
+    inherit lib config pkgs userConfig isNixOS;
   });
 }
