@@ -3,7 +3,7 @@
 let
   # Host identifier: first + last character of the hostname, the same shorthand
   # the fish prompt builds at runtime (modules/home/fish/config.nix,
-  # fish_prompt). jumping-cholla -> ja, mountainball -> ml.
+  # fish_prompt).
   slugOf = h:
     if builtins.stringLength h < 2
     then h
