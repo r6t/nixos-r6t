@@ -57,6 +57,10 @@
         Environment file with secrets for caddy's global config.
         Expected variables for the default globalConfig:
           ACME_EMAIL, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
+
+        TODO: long-lived Route53 keys are the interim credential story; the
+        target is per-workload short-lived credentials (IAM Roles Anywhere or
+        OIDC-federated roles) scoped to the records each front-door owns.
       '';
     };
 
