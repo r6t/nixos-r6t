@@ -25,7 +25,7 @@ in
       enable = true;
       package = pkgs.caddy.withPlugins {
         plugins = [ "github.com/caddy-dns/route53@v1.6.2" ];
-        hash = "sha256-OCEWErFM5/iMXZKrQcsbJ5Hxmm6w88Ss9Uz/8N16EfY=";
+        hash = "sha256-cd6f3A2BdmOmi8excEfqT0bghmF40tI6zlABQmw/eqw=";
       };
     }
 
