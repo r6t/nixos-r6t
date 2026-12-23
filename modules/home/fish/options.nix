@@ -21,5 +21,16 @@
       default = { };
       description = "Local input checkouts used only by nrs --working-tree; committed mode uses the committed lockfile.";
     };
+
+    hostLabel = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      example = "c1";
+      description = ''
+        Fixed host label for the prompt. Empty means first + last character of
+        `hostname`, computed at runtime. Set it where several hosts' names
+        shorten to the same two characters.
+      '';
+    };
   };
 }

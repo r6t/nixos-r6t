@@ -253,6 +253,12 @@ wrapHome {
   # Declared here rather than in the fish leaf because it needs this module's
   # session name. home-manager's fish module gates its own config on
   # programs.fish.enable, so this is inert on a host without fish.
+  xdg.configFile."fish/completions/sshz.fish" = lib.mkIf (cfg.sshzHosts != { }) {
+    text = ''
+      complete -c sshz -f -n '__fish_is_first_arg' -a '${lib.concatStringsSep " " (lib.attrNames cfg.sshzHosts)}'
+    '';
+  };
+
   programs.fish.functions.sshz = {
     description = "ssh to a host and attach its persistent zellij session";
     wraps = "ssh";
@@ -261,6 +267,16 @@ wrapHome {
           echo "usage: sshz <host> [ssh args...]" >&2
           return 2
       end
+      ${lib.optionalString (cfg.sshzHosts != { }) ''
+
+      # Short names from sshzHosts stand in for the full hostname.
+      switch $argv[1]
+      ${lib.concatStrings (lib.mapAttrsToList (n: h: ''
+          case ${lib.escapeShellArg n}
+              set argv[1] ${lib.escapeShellArg h}
+      '') cfg.sshzHosts)}
+      end
+      ''}
 
       # An empty agent forwards nothing, so git on the remote host cannot push
       # or sign. Load the configured keys (sshzAddKeys) rather than leaving it

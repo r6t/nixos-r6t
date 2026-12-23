@@ -18,6 +18,12 @@
       description = "Home Assistant MCP endpoint used when enableHaMcp is true.";
     };
 
+    opencode.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Install and configure OpenCode (theme, settings, MCP integration).";
+    };
+
     opencode-llamacpp = {
       enable = lib.mkEnableOption "connect OpenCode to a local llama-server (llama.cpp) instance";
 

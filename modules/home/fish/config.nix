@@ -246,8 +246,9 @@ wrapHome {
 
       fish_prompt = {
         body = ''
+          ${if cfg.hostLabel != "" then "set -l short_host ${lib.escapeShellArg cfg.hostLabel}" else ''
           set -l host (hostname)
-          set -l short_host (string sub -l 1 $host)""(string sub -s -1 $host)
+          set -l short_host (string sub -l 1 $host)""(string sub -s -1 $host)''}
           echo -n (set_color 3ddbd9)$USER(set_color normal)@(set_color 8d8d8d)$short_host
           echo -n (set_color 78a9ff)" "(prompt_pwd)
           if git rev-parse --is-inside-work-tree &>/dev/null

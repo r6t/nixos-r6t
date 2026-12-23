@@ -847,7 +847,7 @@ in
             servers.homeassistant = homeAssistantMcp;
           };
 
-          programs.opencode = {
+          programs.opencode = lib.mkIf cfg.opencode.enable {
             enable = true;
             enableMcpIntegration = true;
             # OpenCode 2 rewrites its CLI settings when preferences change in the UI.

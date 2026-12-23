@@ -27,6 +27,17 @@ in
       '';
     };
 
+    sshzHosts = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = { nas = "nas.example.lan"; };
+      description = ''
+        Short names `sshz` accepts in place of a hostname, so `sshz nas`
+        connects to the mapped host. Names are also offered as completions.
+        Anything not listed is passed to ssh unchanged.
+      '';
+    };
+
     hostSlug = lib.mkOption {
       type = lib.types.str;
       # NixOS hosts derive it: `hostname` there returns networking.hostName.
