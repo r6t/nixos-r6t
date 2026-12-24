@@ -14,10 +14,6 @@
       url = "github:nixos/nixos-hardware";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    letterscope = {
-      url = "git+ssh://git@git.r6t.io:2222/r6t/letterscope.git";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     mcp-nixos = {
       url = "github:utensils/mcp-nixos";
       inputs.flake-parts.follows = "flake-parts";

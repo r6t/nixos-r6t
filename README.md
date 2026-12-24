@@ -10,8 +10,6 @@ Public contract:
 - `homeManagerModules.*`: portable Home Manager modules.
 - `nixosModules.default`: legacy compatibility wrapper.
 - `checks.*`, `devShells.*`, `packages.*`, and `lib.mkNixosHost`.
-- `hermesIntegrations.letterscope`: LetterScope's reusable Hermes plugin and
-  skill.
 
 This repo intentionally exports no concrete `nixosConfigurations`.
 
