@@ -1,14 +1,12 @@
 { lib, cfg, nftPortSet }:
 
 let
-  # Generate extra TCP port rules (LAN-only)
   extraTcpRules = lib.concatMapStringsSep "\n"
     (port: ''
       iifname "${cfg.lanInterface}" tcp dport ${toString port} accept
     '')
     cfg.nftablesAllowFromLan.extraTcpPorts;
 
-  # Generate extra UDP port rules (LAN-only)
   extraUdpRules = lib.concatMapStringsSep "\n"
     (port: ''
       iifname "${cfg.lanInterface}" udp dport ${toString port} accept
@@ -50,51 +48,40 @@ in
         ${flowOffloadRule}
         chain input {
           type filter hook input priority 0; policy drop;
-          # Loopback always allowed
           iifname "lo" accept
 
-          # DHCP from LAN (before conntrack)
+          # before conntrack rules: DHCP clients have no established state
           iifname "${cfg.lanInterface}" udp dport 67 accept
 
-          # Established/related connections (return traffic for outbound connections)
           ct state { established, related } accept
 
-          # Invalid packets - log (rate-limited) and drop
           ct state invalid limit rate 5/minute burst 5 packets log prefix "INVALID-PKT: "
           ct state invalid drop
 
-          # Explicitly drop NEW connections from WAN (defense in depth)
+          # explicit log+drop though policy already drops: WAN visibility
           iifname "${cfg.wanInterface}" ct state new limit rate 5/minute burst 5 packets log prefix "WAN-INPUT-DROP: "
           iifname "${cfg.wanInterface}" ct state new drop
 
-          # ICMP from LAN only (no WAN ping)
           iifname "${cfg.lanInterface}" ip protocol icmp accept
 
-          # SSH from LAN only
           iifname "${cfg.lanInterface}" tcp dport 22 accept
 
-          # DNS from LAN only
           iifname "${cfg.lanInterface}" tcp dport 53 accept
           iifname "${cfg.lanInterface}" udp dport 53 accept
 
-          # Extra ports from LAN only
           ${extraTcpRules}
           ${extraUdpRules}
           ${sourceTcpRules}
         }
         chain output {
           type filter hook output priority 0; policy accept;
-          # Allow all output from router (DHCP responses, DNS responses, updates, etc.)
         }
         chain forward {
           type filter hook forward priority 0; policy drop;
           ct state { established, related } accept
-          # Do not drop INVALID in the forward chain. Packets are marked INVALID
-          # when their conntrack entry has expired (e.g. cloud server sends a FIN
-          # or RST after conntrack tore down a half-closed TCP session for an IoT
-          # device). Dropping them here silently kills legitimate return traffic.
-          # The policy drop handles anything not explicitly accepted.
-          # LAN -> WAN
+          # Do NOT drop INVALID here: packets get marked INVALID once their
+          # conntrack entry expires (late FIN/RST from a cloud peer after
+          # teardown), and dropping silently kills legitimate return traffic.
           iifname "${cfg.lanInterface}" oifname "${cfg.wanInterface}" accept
         }
       '';
@@ -104,7 +91,6 @@ in
       content = ''
         chain postrouting {
           type nat hook postrouting priority 100; policy accept;
-          # Masquerade LAN traffic going to WAN
           oifname "${cfg.wanInterface}" masquerade
         }
       '';

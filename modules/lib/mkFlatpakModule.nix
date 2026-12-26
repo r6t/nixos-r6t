@@ -1,9 +1,5 @@
-# Generate a flatpak module that installs an app behind an enable option.
-#
-# Usage in modules/default.nix:
-#   (mkFlatpakModule { name = "zoom"; appId = "us.zoom.Zoom"; })
-#
-# This replaces ~14-line boilerplate files that only declare a flatpak package.
+# Generate a flatpak module installing an app behind an enable option.
+# Usage: (mkFlatpakModule { name = "zoom"; appId = "us.zoom.Zoom"; })
 { name
 , appId ? null
 , configModule ? null

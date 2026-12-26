@@ -18,9 +18,9 @@ def interface_name(value):
 def local_routes(networks, ip_command="ip", run_command=None):
     """Keep guest-local bridges reachable without enabling shared-LAN access.
 
-    These narrowly scoped rules precede Tailscale's table 52 lookup, suppress
-    main-table defaults, and leave the persistent underlay drop rules intact.
-    Only rules at our reserved priority AND protocol are reconciled.
+    Rules precede Tailscale's table 52 lookup, suppress main-table defaults,
+    and leave the underlay drop rules intact. Only rules at our reserved
+    priority AND protocol are reconciled.
     """
     desired = {4: set(), 6: set()}
     for value in networks:

@@ -1,9 +1,5 @@
-# Generate a legacy home-manager module that installs packages behind an enable option.
-#
-# Usage in modules/default.nix:
-#   (mkHomePackageModule { name = "mpv"; configModule = import ./config.nix; })
-#
-# This replaces ~11-line boilerplate files that only add packages.
+# Generate a legacy home-manager module installing packages behind an enable option.
+# Usage: (mkHomePackageModule { name = "mpv"; configModule = import ./config.nix; })
 { name
 , packages ? null # function: pkgs -> [ derivation ]
 , configModule ? ({ pkgs, userConfig, ... }: {

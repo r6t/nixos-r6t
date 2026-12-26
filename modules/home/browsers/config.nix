@@ -6,7 +6,6 @@ in
 {
   config = lib.mkMerge [
     (lib.optionalAttrs (options ? sops) {
-      # set secrets
       sops.secrets."firefox_sync" = lib.mkIf (cfg.firefoxSync.enable && config.mine.sops.available) {
         owner = config.users.users.${userConfig.username}.name;
       };
@@ -33,7 +32,7 @@ in
                     ];
                   }];
                   icon = "https://searh.nixos.org/favicon.png";
-                  updateInterval = 24 * 60 * 60 * 1000; # Daily
+                  updateInterval = 24 * 60 * 60 * 1000;
                   definedAliases = [ "@no" ];
                 };
                 "Nix Packages" = {
@@ -44,7 +43,7 @@ in
                     ];
                   }];
                   icon = "https://searh.nixos.org/favicon.png";
-                  updateInterval = 24 * 60 * 60 * 1000; # Daily
+                  updateInterval = 24 * 60 * 60 * 1000;
                   definedAliases = [ "@np" ];
                 };
                 "ddg".metaData.hidden = false;
@@ -56,7 +55,6 @@ in
             };
             settings = lib.mkMerge [
               {
-                # App settings
                 app = {
                   shield.optoutstudies.enabled = false;
                   normandy = {
@@ -65,7 +63,6 @@ in
                   };
                 };
 
-                # Browser settings
                 browser = {
                   crashReports.enabled = false;
                   discovery.enabled = false;
@@ -108,16 +105,13 @@ in
                   tabs.crashReporting.sendReport = false;
                 };
 
-                # Data reporting settings
                 datareporting = {
                   healthreport.uploadEnabled = false;
                   policy.dataSubmissionEnabled = false;
                 };
 
-                # DOM settings
                 dom.security.https_only_mode = true;
 
-                # Extensions settings
                 extensions = {
                   getAddons.showPane = false;
                   noNewNetPrefsMigrate = true;
@@ -128,16 +122,12 @@ in
                   };
                 };
 
-                # General settings
                 general.smoothScroll = true;
 
-                # Layers settings
                 layers.acceleration.disabled = true;
 
-                # Media settings
                 media.peerconnection.enabled = false;
 
-                # Network settings
                 network = {
                   cookie = {
                     cookieBehavior = 1;
@@ -152,7 +142,6 @@ in
                   };
                 };
 
-                # Privacy settings
                 privacy = {
                   clearOnShutdown = {
                     cache = true;
@@ -177,10 +166,8 @@ in
                   partition.network_state = true;
                 };
 
-                # Sign-on settings
                 signon.rememberSignons = false;
 
-                # Toolkit settings
                 toolkit.telemetry = {
                   enabled = false;
                   archive.enabled = false;
@@ -193,17 +180,13 @@ in
                   updatePing.enabled = false;
                 };
 
-                # UI settings
                 ui.systemUsesDarkTheme = 1;
 
-                # Geo settings
                 geo.enabled = false;
 
-                # Breakpad settings
                 breakpad.reportURL = "";
               }
               (lib.mkIf cfg.firefoxSync.enable {
-                # Identity settings
                 identity.sync = {
                   enabled = true;
                   username = "$(cat /run/secrets/firefox_sync)";

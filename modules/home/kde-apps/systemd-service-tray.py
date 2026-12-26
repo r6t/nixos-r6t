@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # pylint: disable=invalid-name,missing-function-docstring,missing-class-docstring
-# D-Bus method/signal names are PascalCase by protocol convention (SNI spec).
-# Unused signal handler args (iface, invalidated, job_id, x, y …) are fixed
-# by the dbus-python decorator signatures and cannot be renamed or removed.
+# SNI spec dictates PascalCase D-Bus names; unused handler args (iface, x, y …)
+# are fixed by the dbus-python decorator signatures and cannot be removed.
 """StatusNotifierItem tray control for a systemd system or user unit."""
 
 import argparse
@@ -15,9 +14,6 @@ import dbus.mainloop.glib  # pylint: disable=import-error
 import dbus.service  # pylint: disable=import-error
 from gi.repository import GLib  # pylint: disable=import-error
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
 SYSTEMD_DEST = "org.freedesktop.systemd1"
 SYSTEMD_PATH = "/org/freedesktop/systemd1"
 
@@ -25,9 +21,6 @@ SNI_IFACE = "org.kde.StatusNotifierItem"
 SNW_DEST = "org.kde.StatusNotifierWatcher"
 SNW_PATH = "/StatusNotifierWatcher"
 
-# ---------------------------------------------------------------------------
-# SNI D-Bus service object
-# ---------------------------------------------------------------------------
 SNI_INTROSPECT_XML = """
 <!DOCTYPE node PUBLIC
   "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
@@ -85,12 +78,7 @@ class SystemdTrayItem(dbus.service.Object):
     def _log(self, message):
         print(f"[{self._item_id}-tray] {message}", file=sys.stderr)
 
-    # -----------------------------------------------------------------------
-    # State helpers
-    # -----------------------------------------------------------------------
-
     def _refresh_state(self):
-        """Read ActiveState from the selected systemd manager."""
         try:
             manager = self._systemd_bus.get_object(SYSTEMD_DEST, SYSTEMD_PATH)
             # LoadUnit ensures the unit object exists even when inactive
@@ -116,14 +104,8 @@ class SystemdTrayItem(dbus.service.Object):
         self.NewToolTip()
 
     def _sni_status(self):
-        """Map systemd ActiveState -> SNI Status string.
-
-        Active   — service running, icon shown at full brightness in main tray.
-        NeedsAttention — transitioning (start/stop), draws attention briefly.
-        Passive  — stopped/unknown; KDE dims and moves to overflow. The item
-                   is still reachable via the tray's show-hidden chevron, and
-                   the user can pin it to the main row via tray preferences.
-        """
+        """Map ActiveState -> SNI Status. Passive gets dimmed into KDE's
+        overflow area but stays reachable via the show-hidden chevron."""
         if self._active_state == "active":
             return "Active"
         if self._active_state in ("activating", "deactivating"):
@@ -141,12 +123,7 @@ class SystemdTrayItem(dbus.service.Object):
         }
         return labels.get(self._active_state, f"{self._title}: {self._active_state}")
 
-    # -----------------------------------------------------------------------
-    # Systemd signal subscription
-    # -----------------------------------------------------------------------
-
     def _subscribe_systemd(self):
-        """Subscribe to PropertiesChanged on the selected systemd bus."""
         try:
             manager = self._systemd_bus.get_object(SYSTEMD_DEST, SYSTEMD_PATH)
             manager.Subscribe(dbus_interface=f"{SYSTEMD_DEST}.Manager")
@@ -161,7 +138,7 @@ class SystemdTrayItem(dbus.service.Object):
                 bus_name=SYSTEMD_DEST,
                 path=self._unit_path,
             )
-        # Also catch unit-not-yet-loaded case: listen for UnitNew/JobRemoved
+        # JobRemoved also covers the unit-not-yet-loaded case
         self._systemd_bus.add_signal_receiver(
             handler_function=self._on_job_removed,
             signal_name="JobRemoved",
@@ -182,10 +159,6 @@ class SystemdTrayItem(dbus.service.Object):
         if unit_name == self._unit_name:
             self._refresh_state()
 
-    # -----------------------------------------------------------------------
-    # Toggle action
-    # -----------------------------------------------------------------------
-
     def _toggle(self):
         try:
             manager = self._systemd_bus.get_object(SYSTEMD_DEST, SYSTEMD_PATH)
@@ -196,10 +169,6 @@ class SystemdTrayItem(dbus.service.Object):
                 manager.StartUnit(self._unit_name, "replace", dbus_interface=iface)
         except dbus.DBusException as e:
             self._log(f"toggle error: {e}")
-
-    # -----------------------------------------------------------------------
-    # org.kde.StatusNotifierItem properties (via GetAll / introspection)
-    # -----------------------------------------------------------------------
 
     @dbus.service.method(
         "org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v"
@@ -240,10 +209,6 @@ class SystemdTrayItem(dbus.service.Object):
     def Introspect(self):
         return SNI_INTROSPECT_XML
 
-    # -----------------------------------------------------------------------
-    # org.kde.StatusNotifierItem methods
-    # -----------------------------------------------------------------------
-
     @dbus.service.method(SNI_IFACE, in_signature="ii")
     def Activate(self, x, y):  # pylint: disable=unused-argument
         self._toggle()
@@ -257,10 +222,6 @@ class SystemdTrayItem(dbus.service.Object):
         # No dbusmenu implemented — left/right click both toggle
         self._toggle()
 
-    # -----------------------------------------------------------------------
-    # org.kde.StatusNotifierItem signals
-    # -----------------------------------------------------------------------
-
     @dbus.service.signal(SNI_IFACE, signature="s")
     def NewStatus(self, status):
         pass
@@ -272,11 +233,6 @@ class SystemdTrayItem(dbus.service.Object):
     @dbus.service.signal(SNI_IFACE)
     def NewToolTip(self):
         pass
-
-
-# ---------------------------------------------------------------------------
-# Entrypoint
-# ---------------------------------------------------------------------------
 
 
 def main():
@@ -293,15 +249,12 @@ def main():
     session_bus = dbus.SessionBus()
     systemd_bus = session_bus if args.scope == "user" else dbus.SystemBus()
 
-    # Claim a unique well-known name on the session bus.
     # SNI spec: bus name must be org.kde.StatusNotifierItem-<pid>-<n>
     pid = os.getpid()
     bus_name_str = f"org.kde.StatusNotifierItem-{pid}-1"
     item_path = "/StatusNotifierItem"
 
-    # These objects must stay alive for the duration of the process:
-    # bus_name holds the D-Bus name reservation; item owns the object path.
-    # Store in a list so pylint doesn't flag them as unused variables.
+    # Keep references: bus_name holds the name reservation, item owns the path
     _keep_alive = [
         dbus.service.BusName(bus_name_str, bus=session_bus),
         SystemdTrayItem(
@@ -315,7 +268,6 @@ def main():
         ),
     ]
 
-    # Register with the StatusNotifierWatcher
     try:
         watcher = session_bus.get_object(SNW_DEST, SNW_PATH)
         watcher.RegisterStatusNotifierItem(

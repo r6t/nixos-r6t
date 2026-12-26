@@ -1,6 +1,4 @@
 #!/usr/bin/env fish
-# Comprehensive router diagnostics script
-# Covers: interfaces, routing, NAT, DNS, DHCP, CAKE QoS, services, connectivity
 
 set -l WAN_IFACE "$argv[1]"
 set -l LAN_IFACE "$argv[2]"
@@ -50,15 +48,12 @@ function detail
     echo "    $argv[1]"
 end
 
-# --- Header ---
 echo "$BOLD══════════════════════════════════════════════════$NORMAL"
 echo "$BOLD  Router Diagnostics — "(date +"%Y-%m-%d %H:%M:%S")"$NORMAL"
 echo "$BOLD══════════════════════════════════════════════════$NORMAL"
 
-# --- 1. Interface Status ---
 section "Interfaces"
 
-# WAN
 if ip link show $WAN_IFACE &>/dev/null
     set -l wan_state (ip -br link show $WAN_IFACE | awk '{print $2}')
     set -l wan_ip (ip -4 -br addr show $WAN_IFACE | awk '{print $3}')
@@ -78,7 +73,6 @@ else
     fail "WAN interface $WAN_IFACE not found"
 end
 
-# LAN
 if ip link show $LAN_IFACE &>/dev/null
     set -l lan_state (ip -br link show $LAN_IFACE | awk '{print $2}')
     set -l lan_ip_actual (ip -4 -br addr show $LAN_IFACE | awk '{print $3}')
@@ -108,10 +102,8 @@ else
     warn "IFB interface $IFB_IFACE not found (CAKE ingress not configured?)"
 end
 
-# --- 2. Routing ---
 section "Routing"
 
-# IP forwarding
 set -l fwd (cat /proc/sys/net/ipv4/ip_forward)
 if test "$fwd" = "1"
     pass "IPv4 forwarding enabled"
@@ -119,7 +111,6 @@ else
     fail "IPv4 forwarding DISABLED"
 end
 
-# Default route
 set -l default_route (ip route show default 2>/dev/null)
 if test -n "$default_route"
     if echo "$default_route" | grep -q "$WAN_IFACE"
@@ -133,22 +124,18 @@ else
     fail "No default route"
 end
 
-# --- 3. NAT / nftables ---
 section "NAT / Firewall"
 
 set -l nft_ruleset (sudo nft list ruleset 2>/dev/null)
 if test -n "$nft_ruleset"
-    # Check masquerade
     if echo "$nft_ruleset" | grep -q "masquerade"
         pass "NAT masquerade rule present"
     else
         fail "NAT masquerade rule MISSING"
     end
 
-    # Check forward chain
     if echo "$nft_ruleset" | grep -q "chain forward"
         pass "Forward chain present"
-        # Check LAN->WAN forwarding
         if echo "$nft_ruleset" | grep -q "$LAN_IFACE.*$WAN_IFACE.*accept"
             pass "LAN→WAN forwarding rule present"
         else
@@ -158,7 +145,6 @@ if test -n "$nft_ruleset"
         fail "Forward chain MISSING"
     end
 
-    # Check input chain policy
     if echo "$nft_ruleset" | grep -q "chain input.*policy drop"
         pass "Input chain policy: drop (good)"
     else
@@ -168,24 +154,20 @@ else
     fail "Cannot read nftables ruleset (need root?)"
 end
 
-# --- 4. DNS ---
 section "DNS"
 
-# dnsmasq service
 if systemctl is-active dnsmasq &>/dev/null
     pass "dnsmasq service running"
 else
     fail "dnsmasq service NOT running"
 end
 
-# nextdns service
 if systemctl is-active nextdns &>/dev/null
     pass "nextdns service running"
 else
     warn "nextdns service not running"
 end
 
-# Local DNS resolution
 set -l dns_result (dig +short +timeout=5 @127.0.0.1 nixos.org 2>/dev/null)
 if test -z "$dns_result"
     set dns_result (dig +short +timeout=5 @127.0.0.1 nextdns.io 2>/dev/null)
@@ -196,7 +178,6 @@ else
     fail "Local DNS resolution FAILED"
 end
 
-# LAN-facing DNS
 set -l lan_dns_result (dig +short +timeout=5 @$LAN_IP nixos.org 2>/dev/null)
 if test -z "$lan_dns_result"
     set lan_dns_result (dig +short +timeout=5 @$LAN_IP nextdns.io 2>/dev/null)
@@ -207,7 +188,6 @@ else
     fail "LAN DNS resolution FAILED (clients can't resolve)"
 end
 
-# --- 5. DHCP ---
 section "DHCP"
 
 if networkctl status $LAN_IFACE 2>/dev/null | grep -qi "DHCPServer"
@@ -216,10 +196,8 @@ else
     warn "DHCP server status unclear on $LAN_IFACE"
 end
 
-# --- 6. CAKE QoS ---
 section "CAKE QoS"
 
-# Egress
 if systemctl is-active cake-qos-egress &>/dev/null
     if tc qdisc show dev $WAN_IFACE 2>/dev/null | grep -q "cake"
         set -l bw (tc qdisc show dev $WAN_IFACE 2>/dev/null | grep -o 'bandwidth [^ ]*' | awk '{print $2}')
@@ -231,7 +209,6 @@ else
     warn "cake-qos-egress service not running"
 end
 
-# Ingress
 if systemctl is-active cake-qos-ingress &>/dev/null
     if test -e /sys/class/net/$IFB_IFACE; and tc qdisc show dev $IFB_IFACE 2>/dev/null | grep -q "cake"
         set -l bw (tc qdisc show dev $IFB_IFACE 2>/dev/null | grep -o 'bandwidth [^ ]*' | awk '{print $2}')
@@ -243,7 +220,6 @@ else
     warn "cake-qos-ingress service not running"
 end
 
-# CAKE stats summary
 if tc -s qdisc show dev $WAN_IFACE 2>/dev/null | grep -q "cake"
     section "CAKE Egress Stats"
     tc -s qdisc show dev $WAN_IFACE 2>/dev/null | head -20
@@ -253,10 +229,8 @@ if test -e /sys/class/net/$IFB_IFACE; and tc -s qdisc show dev $IFB_IFACE 2>/dev
     tc -s qdisc show dev $IFB_IFACE 2>/dev/null | head -20
 end
 
-# --- 7. Connectivity ---
 section "Connectivity"
 
-# ICMP to external
 if ping -c 3 -W 3 1.1.1.1 &>/dev/null
     set -l latency (ping -c 3 -W 3 1.1.1.1 2>/dev/null | tail -1 | awk -F'/' '{print $5}')
     pass "External ICMP (1.1.1.1): avg ${latency}ms"
@@ -264,7 +238,6 @@ else
     fail "External ICMP to 1.1.1.1 FAILED"
 end
 
-# DNS-based external check
 set -l ext_dns (dig +short +timeout=5 cloudflare.com 2>/dev/null)
 if test -n "$ext_dns"
     pass "External DNS resolution (cloudflare.com → $ext_dns)"
@@ -272,7 +245,6 @@ else
     fail "External DNS resolution FAILED"
 end
 
-# --- 8. Key Services ---
 section "Services"
 
 for svc in dnsmasq nextdns systemd-networkd incus cake-qos-egress cake-qos-ingress
@@ -289,7 +261,6 @@ for svc in dnsmasq nextdns systemd-networkd incus cake-qos-egress cake-qos-ingre
     end
 end
 
-# --- 9. System ---
 section "System"
 detail "Uptime: "(uptime -p)
 detail "Load: "(cat /proc/loadavg | awk '{print $1, $2, $3}')
@@ -306,7 +277,6 @@ if test -n "$ct_count" -a -n "$ct_max"
     end
 end
 
-# --- Summary ---
 echo
 echo "$BOLD══════════════════════════════════════════════════$NORMAL"
 echo "  $GREEN✓ $pass_count passed$NORMAL  $RED✗ $fail_count failed$NORMAL  $YELLOW⚠ $warn_count warnings$NORMAL"

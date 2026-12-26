@@ -322,9 +322,8 @@ class Store:
                 (self.now, source, previous["rowid"]),
             )
         else:
-            # Another observation in this same collection may have refreshed an
-            # old lease/cache owner. Conflicting packet evidence invalidates the
-            # whole intervening window, not just the instant of this poll.
+            # Conflicting packet evidence invalidates the whole intervening
+            # window: another observation this run may have refreshed the owner.
             cutoff = float(self.get("sample_time", self.now))
             self.db.execute(
                 "UPDATE bindings SET confirmed=min(confirmed,?) "

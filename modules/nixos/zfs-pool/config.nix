@@ -4,24 +4,15 @@ let
   cfg = config.mine.zfs-pool;
 in
 lib.mkIf (cfg != { }) {
-  # Enable ZFS support
   boot.supportedFilesystems = [ "zfs" ];
 
-  # Don't force-import the root pool during early boot. This flake only
-  # uses ZFS for data pools mounted by the systemd services below — root
-  # filesystems are LUKS-encrypted ext4. There is no ZFS root pool to
-  # force-import, so this option has no practical effect, but setting it
-  # explicitly silences the upstream warning that nudges all ZFS users
-  # toward the safer 26.11 default (no `-f` on zpool import during
-  # initrd). If a future host adds a ZFS root and ever fails to boot
-  # because the pool wasn't cleanly exported, add `zfs_force=1` to the
-  # kernel cmdline once to recover — that's the upstream recommendation.
+  # Data pools only; roots are LUKS ext4, so there is no ZFS root pool to
+  # force-import. Explicit false silences the upstream warning (26.11 default).
+  # A future ZFS root recovers via one-shot `zfs_force=1` on the kernel cmdline.
   boot.zfs.forceImportRoot = false;
 
-  # Systemd configuration for pool management, snapshots, and delegation
   systemd = {
     services = lib.mkMerge [
-      # Pool import/mount services
       (lib.mapAttrs'
         (name: pool:
           lib.nameValuePair "zfs-pool-${name}" {
@@ -34,22 +25,19 @@ lib.mkIf (cfg != { }) {
               RemainAfterExit = true;
             };
             script = ''
-              # Import pool, ignore error if already imported
+              # Idempotent: import, unlock, mount each skip cleanly if already done
               if ! ${pkgs.zfs}/bin/zpool list ${pool.poolName} >/dev/null 2>&1; then
                 ${pkgs.zfs}/bin/zpool import ${pool.poolName} || ${pkgs.zfs}/bin/zpool import -f ${pool.poolName} || true
               fi
 
-              # Load key, ignore failure if already unlocked
               ${pkgs.zfs}/bin/zfs load-key -L file://${pool.keyFile} ${pool.poolName} || true
 
-              # Mount zfs datasets, ignore error if already mounted
               ${pkgs.zfs}/bin/zfs mount -a || true
             '';
           }
         )
         cfg)
 
-      # Daily snapshot services
       (lib.mapAttrs'
         (name: pool:
           lib.nameValuePair "zfs-snapshot-${name}-daily" {
@@ -62,7 +50,6 @@ lib.mkIf (cfg != { }) {
               DATE=$(${pkgs.coreutils}/bin/date +%Y-%m-%d)
               CUTOFF_DATE=$(${pkgs.coreutils}/bin/date -d "${toString pool.snapshots.daily.keep} days ago" +%Y-%m-%d)
 
-              # Get all datasets in the pool (excluding pool root)
               DATASETS=$(${pkgs.zfs}/bin/zfs list -H -o name -r ${pool.poolName} | ${pkgs.gnugrep}/bin/grep -v "^${pool.poolName}$" || true)
 
               if [ -z "$DATASETS" ]; then
@@ -70,7 +57,6 @@ lib.mkIf (cfg != { }) {
                 exit 0
               fi
 
-              # Create snapshots for each dataset
               for dataset in $DATASETS; do
                 echo "Creating daily snapshot: $dataset@daily-$DATE"
                 if ! ${pkgs.zfs}/bin/zfs snapshot "$dataset@daily-$DATE"; then
@@ -78,7 +64,6 @@ lib.mkIf (cfg != { }) {
                 fi
               done
 
-              # Cleanup old snapshots
               for dataset in $DATASETS; do
                 ${pkgs.zfs}/bin/zfs list -H -t snapshot -o name -s creation "$dataset" 2>/dev/null | \
                   ${pkgs.gnugrep}/bin/grep "@daily-" | \
@@ -97,7 +82,6 @@ lib.mkIf (cfg != { }) {
         )
         (lib.filterAttrs (_: pool: pool.snapshots.enable && pool.snapshots.daily.enable) cfg))
 
-      # Weekly snapshot services
       (lib.mapAttrs'
         (name: pool:
           lib.nameValuePair "zfs-snapshot-${name}-weekly" {
@@ -109,7 +93,6 @@ lib.mkIf (cfg != { }) {
             script = ''
               WEEK=$(${pkgs.coreutils}/bin/date +%Y-W%V)
 
-              # Get all datasets in the pool (excluding pool root)
               DATASETS=$(${pkgs.zfs}/bin/zfs list -H -o name -r ${pool.poolName} | ${pkgs.gnugrep}/bin/grep -v "^${pool.poolName}$" || true)
 
               if [ -z "$DATASETS" ]; then
@@ -117,7 +100,6 @@ lib.mkIf (cfg != { }) {
                 exit 0
               fi
 
-              # Create snapshots for each dataset
               for dataset in $DATASETS; do
                 echo "Creating weekly snapshot: $dataset@weekly-$WEEK"
                 if ! ${pkgs.zfs}/bin/zfs snapshot "$dataset@weekly-$WEEK"; then
@@ -125,7 +107,6 @@ lib.mkIf (cfg != { }) {
                 fi
               done
 
-              # Cleanup old snapshots (keep last N weeks)
               for dataset in $DATASETS; do
                 ${pkgs.zfs}/bin/zfs list -H -t snapshot -o name -s creation "$dataset" 2>/dev/null | \
                   ${pkgs.gnugrep}/bin/grep "@weekly-" | \
@@ -142,7 +123,6 @@ lib.mkIf (cfg != { }) {
         )
         (lib.filterAttrs (_: pool: pool.snapshots.enable && pool.snapshots.weekly.enable) cfg))
 
-      # Monthly snapshot services
       (lib.mapAttrs'
         (name: pool:
           lib.nameValuePair "zfs-snapshot-${name}-monthly" {
@@ -154,7 +134,6 @@ lib.mkIf (cfg != { }) {
             script = ''
               MONTH=$(${pkgs.coreutils}/bin/date +%Y-%m)
 
-              # Get all datasets in the pool (excluding pool root)
               DATASETS=$(${pkgs.zfs}/bin/zfs list -H -o name -r ${pool.poolName} | ${pkgs.gnugrep}/bin/grep -v "^${pool.poolName}$" || true)
 
               if [ -z "$DATASETS" ]; then
@@ -162,7 +141,6 @@ lib.mkIf (cfg != { }) {
                 exit 0
               fi
 
-              # Create snapshots for each dataset
               for dataset in $DATASETS; do
                 echo "Creating monthly snapshot: $dataset@monthly-$MONTH"
                 if ! ${pkgs.zfs}/bin/zfs snapshot "$dataset@monthly-$MONTH"; then
@@ -170,7 +148,6 @@ lib.mkIf (cfg != { }) {
                 fi
               done
 
-              # Cleanup old snapshots (keep last N months)
               for dataset in $DATASETS; do
                 ${pkgs.zfs}/bin/zfs list -H -t snapshot -o name -s creation "$dataset" 2>/dev/null | \
                   ${pkgs.gnugrep}/bin/grep "@monthly-" | \
@@ -187,7 +164,6 @@ lib.mkIf (cfg != { }) {
         )
         (lib.filterAttrs (_: pool: pool.snapshots.enable && pool.snapshots.monthly.enable) cfg))
 
-      # Delegate send permissions (for replication source)
       (lib.mapAttrs'
         (name: pool:
           lib.nameValuePair "zfs-delegate-send-${name}" {
@@ -201,10 +177,8 @@ lib.mkIf (cfg != { }) {
               RemainAfterExit = true;
             };
             script = ''
-              # Delegate send and snapshot permissions to user r6t
               ${pkgs.zfs}/bin/zfs allow r6t send,snapshot ${pool.poolName}
 
-              # Also delegate to all child datasets recursively
               for dataset in $(${pkgs.zfs}/bin/zfs list -H -o name -r ${pool.poolName} | ${pkgs.gnugrep}/bin/grep -v "^${pool.poolName}$" || true); do
                 ${pkgs.zfs}/bin/zfs allow r6t send,snapshot "$dataset"
               done
@@ -215,7 +189,6 @@ lib.mkIf (cfg != { }) {
         )
         (lib.filterAttrs (_: pool: pool.delegation.enableSend) cfg))
 
-      # Delegate receive permissions (for replication target)
       (lib.mapAttrs'
         (name: pool:
           lib.nameValuePair "zfs-delegate-receive-${name}" {
@@ -229,7 +202,6 @@ lib.mkIf (cfg != { }) {
               RemainAfterExit = true;
             };
             script = ''
-              # Delegate receive, create, mount, and other necessary permissions to user r6t
               ${pkgs.zfs}/bin/zfs allow r6t create,mount,receive,compression,mountpoint,canmount,quota,reservation ${pool.poolName}
 
               echo "ZFS receive permissions delegated to r6t on ${pool.poolName}"
@@ -240,7 +212,6 @@ lib.mkIf (cfg != { }) {
     ];
 
     timers = lib.mkMerge [
-      # Daily snapshot timers
       (lib.mapAttrs'
         (name: pool:
           lib.nameValuePair "zfs-snapshot-${name}-daily" {
@@ -256,7 +227,6 @@ lib.mkIf (cfg != { }) {
         )
         (lib.filterAttrs (_: pool: pool.snapshots.enable && pool.snapshots.daily.enable) cfg))
 
-      # Weekly snapshot timers
       (lib.mapAttrs'
         (name: pool:
           lib.nameValuePair "zfs-snapshot-${name}-weekly" {
@@ -272,7 +242,6 @@ lib.mkIf (cfg != { }) {
         )
         (lib.filterAttrs (_: pool: pool.snapshots.enable && pool.snapshots.weekly.enable) cfg))
 
-      # Monthly snapshot timers
       (lib.mapAttrs'
         (name: pool:
           lib.nameValuePair "zfs-snapshot-${name}-monthly" {

@@ -117,8 +117,6 @@ in
     };
   };
 
-  # Initial rollout is intentionally CLI-only. z13ctl's daemon, z13gui's user
-  # service, and z13-fnlockd should be added declaratively here after the CLI is
-  # validated on the GZ302. If z13-fnlockd is added, keep asusctl available while
-  # its F5 mapping shells out to `asusctl profile next`.
+  # CLI-only until validated on the GZ302; z13-fnlockd will need asusctl for
+  # its F5 mapping (`asusctl profile next`).
 }

@@ -42,7 +42,6 @@ wrapHome {
 
     shellAbbrs = {
       cat = "bat";
-      # git staging / inspection
       ga = "git add";
       gb = "nvim -c 'Git branch'";
       gc = "nvim -c 'Git commit'";
@@ -53,21 +52,17 @@ wrapHome {
       gl = "nvim -c 'Git log --oneline --graph --decorate'";
       gp = "nvim -c 'Git push'";
       gs = "nvim -c Git";
-      # rebase workflow
       gri = "nvim -c 'Git rebase -i'";
       grc = "nvim -c 'Git rebase --continue'";
       gra = "nvim -c 'Git rebase --abort'";
       grs = "nvim -c 'Git rebase --skip'";
-      # merge workflow
       gm = "nvim -c 'Git merge'";
       gma = "nvim -c 'Git merge --abort'";
-      # conflict resolution: open 3-way diff on conflicted file
+      # 3-way diff on a conflicted file
       gx = "nvim -c 'Gdiffsplit!'";
-      # stash
       gst = "nvim -c 'Git stash'";
       gstp = "nvim -c 'Git stash pop'";
       gstl = "nvim -c 'Git stash list'";
-      # cherry-pick
       go = "nvim -c 'Git cherry-pick'";
     };
 
@@ -151,8 +146,7 @@ wrapHome {
             echo "Error: run from a myrepos workspace root containing .mrconfig"
             return 2
           end
-          # Fetch first, then force each repo onto origin/main and clean
-          # untracked files so a later ff-only pull can never be blocked.
+          # Force onto origin/main and clean so a later ff-only pull can never be blocked.
           set -l cmd mr --config .mrconfig -d . run sh -c 'git fetch origin && git reset --hard && git checkout -B main origin/main && git clean -fd'
           echo command (string join " " -- (string escape -- $cmd))
           command $cmd
@@ -321,10 +315,9 @@ wrapHome {
 
       fish_right_prompt = {
         body = ''
-          # AWS credentials indicator
           set -l aws_indicator ""
 
-          # Check for custom profile name first (set by 'i' function)
+          # AWS_PROFILE_NAME is set by the 'i' function; checked first
           if test -n "$AWS_PROFILE_NAME"
             set aws_indicator $AWS_PROFILE_NAME
           else if test -n "$AWS_DEFAULT_PROFILE"
@@ -332,18 +325,16 @@ wrapHome {
           else if test -n "$AWS_PROFILE"
             set aws_indicator $AWS_PROFILE
           else if test -n "$AWS_SESSION_TOKEN"; or test -n "$AWS_ACCESS_KEY_ID"
-            # No profile env var set but credentials present — use "default" profile
             set aws_indicator "default"
           end
 
           if test -n "$aws_indicator"
-            # Use oxocarbon yellow (palette 3) for background, black for text
+            # ffe97b = oxocarbon yellow (palette 3)
             echo -n (set_color 262626 --background ffe97b)"  $aws_indicator "(set_color normal)
           end
         '';
       };
     } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-      # NixOS-specific rebuild function
       nrs = {
         description = "Rebuild committed code; --working-tree opts into local edits.";
         body = ''
@@ -413,12 +404,10 @@ wrapHome {
     };
 
     interactiveShellInit = ''
-      # Universal user paths
       fish_add_path $HOME/.nix-profile/bin
       fish_add_path $HOME/.local/bin
 
-      # Ensure nix command is available (Determinate Nix installation)
-      # This is especially important in devshells which strip system PATH
+      # Determinate nix lives here; devshells strip the system PATH
       fish_add_path /nix/var/nix/profiles/default/bin
     '';
   };

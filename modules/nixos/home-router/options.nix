@@ -7,7 +7,6 @@ in
   options.mine.home-router = {
     enable = lib.mkEnableOption "home router with CAKE QoS for bufferbloat mitigation";
 
-    # Network interfaces
     wanInterface = lib.mkOption {
       type = lib.types.str;
       default = "wan0";
@@ -27,7 +26,6 @@ in
       description = "Additional interfaces to configure (e.g., VM NICs)";
     };
 
-    # LAN network configuration
     lanAddress = lib.mkOption {
       type = lib.types.str;
       default = "192.168.1.1/24";
@@ -41,7 +39,6 @@ in
       description = "LAN gateway IP (derived from lanAddress by default)";
     };
 
-    # DHCP server configuration
     dhcpServer = {
       poolOffset = lib.mkOption {
         type = lib.types.int;
@@ -76,7 +73,6 @@ in
       };
     };
 
-    # DNS configuration
     dns = {
       dnsmasqAddresses = lib.mkOption {
         type = lib.types.listOf lib.types.str;
@@ -102,7 +98,6 @@ in
       };
     };
 
-    # nftables configuration - LAN-only access
     nftablesAllowFromLan = {
       extraTcpPorts = lib.mkOption {
         type = lib.types.listOf lib.types.int;
@@ -153,7 +148,6 @@ in
       description = "Enable nftables flow offloading for established connections (reduces CPU usage)";
     };
 
-    # Health check configuration
     healthCheck = {
       enable = lib.mkEnableOption "periodic router health checks logged to journald";
 
@@ -187,7 +181,6 @@ in
       };
     };
 
-    # CAKE QoS configuration
     cake = {
       enable = lib.mkEnableOption "CAKE QoS for bufferbloat mitigation" // { default = true; };
 

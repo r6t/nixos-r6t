@@ -19,8 +19,7 @@ in
         config.mine.tailscale.extraUpFlags
         ++ [ "--accept-dns=${if config.mine.tailscale.acceptDns then "true" else "false"}" ]
       );
-      # Use memory-only state for ephemeral nodes. This ensures machine keys aren't
-      # persisted to disk and triggers an automatic logout on service stop (Tailscale v1.30+).
+      # --state=mem:: machine key never touches disk; auto-logout on stop (v1.30+)
       extraDaemonFlags = lib.optionals config.mine.tailscale.ephemeral [ "--state=mem:" ];
     };
 
@@ -35,14 +34,10 @@ in
     };
 
     systemd.services = {
-      # Ephemeral guests hold their machine key only in memory; relaunch.py's
-      # depart_tailnet logs them out explicitly before stop/delete. No ExecStop
-      # logout is used - it was redundant with depart_tailnet and made every
-      # container stop wait on a control-plane round-trip mid-shutdown.
-      # (tailscaled is left at its default stop behaviour for ephemeral nodes.)
+      # No ExecStop logout: relaunch.py's depart_tailnet logs out before
+      # stop/delete, and stop-time logout made every stop wait on the control plane.
 
-      # Explicitly run 'tailscale up' if an authKeyFile is provided.
-      # This is required for headless auto-joining on first boot or relaunch.
+      # Headless auto-join on first boot or relaunch
       tailscale-autoconnect = lib.mkIf (config.mine.tailscale.authKeyFile != null) {
         description = "Automatic Tailscale login";
         after = [ "tailscaled.service" "network-online.target" ];
@@ -62,9 +57,8 @@ in
     };
 
     networking = {
-      # allow tailnet traffic
       firewall.trustedInterfaces = [ "tailscale0" ];
-      # prevent nixos rebuilds getting hung up on network manager checking tailscale interface
+      # NM probing tailscale0 hangs nixos-rebuild
       networkmanager.settings = {
         keyfile = {
           unmanaged-devices = "interface-name:tailscale0";

@@ -2,18 +2,12 @@
 # pylint: disable=invalid-name,missing-function-docstring,duplicate-code,import-error
 """Two-finger touch scrolling and hold-to-right-click for the Z13 touchscreen.
 
-Reads the ELAN9008 touchscreen and detects two-finger vertical swipes, then
-injects wheel events through a virtual relative mouse device. A stationary
-two-finger hold opens a context menu at the touch point — KDE Wayland has no
-native touch right-click. Single-finger input is never consumed.
-
-The virtual device exposes only REL axes and mouse buttons, so libinput
-classifies it as an ordinary mouse; no custom input classification rules are
-needed. Pointer placement for the context menu clamps to the layout origin
-with a large relative move, then moves to the touch point in logical pixels
-and right-clicks. The clamp targets the whole layout origin, so a context-menu
-click lands offset when an external display sits left of or above the internal
-panel — acceptable, since that only applies while docked (desktop posture).
+Reads the ELAN9008 and injects wheel events through a virtual REL-only mouse,
+so libinput classifies it as an ordinary mouse with no custom rules. A
+stationary two-finger hold right-clicks at the touch point — KDE Wayland has
+no native touch right-click. Single-finger input is never consumed. Context-menu
+placement clamps to the layout origin, so the click lands offset when an
+external display sits left of or above the internal panel.
 """
 
 import json
@@ -37,7 +31,7 @@ CLAMP_PX = -100000  # relative move that pins the pointer to the layout origin
 
 
 def find_touchscreen():
-    """The ELAN9008 multitouch interface (ABS_MT_SLOT), not the stylus or the
+    """The ELAN9008 multitouch interface (ABS_MT_SLOT), not the stylus or
     single-touch fallback interfaces the same device exposes."""
     for path in list_devices():
         try:
@@ -61,8 +55,7 @@ def find_touchscreen():
 def internal_display():
     """(rotation, scale, logical_w, logical_h) of the internal panel.
 
-    KScreen rotation values: 1 none, 2 left, 4 inverted, 8 right. Logical size
-    is the current mode size divided by the output scale."""
+    KScreen rotation: 1 none, 2 left, 4 inverted, 8 right."""
     try:
         result = subprocess.run(
             ["kscreen-doctor", "-j"],
@@ -183,7 +176,6 @@ def handle_event(state, event):
     else:
         return False
 
-    # Cancel the pending hold if either finger travels too far.
     point = state["positions"][slot]
     if None not in point:
         origin = state["origins"].get(slot)
@@ -204,8 +196,7 @@ def emit_scrolls(state, ui):
         for slot, point in state["positions"].items()
         if point[1] is not None
     }
-    # A finger landing or lifting shifts the average; re-anchor instead of
-    # emitting a spurious scroll.
+    # Finger landing/lifting shifts the average; re-anchor, don't scroll
     if len(active) != state["active"]:
         state["active"] = len(active)
         state["ref_y"] = None
@@ -258,8 +249,7 @@ def main():
 
         state = new_state()
         while True:
-            # Wake on a timer only while a hold is pending; otherwise sleep
-            # until the next touch event.
+            # Timer wake only while a hold is pending
             pending_hold = state["hold_armed"] and not state["hold_emitted"]
             ready, _, _ = select.select(
                 [dev.fd], [], [], 0.05 if pending_hold else None

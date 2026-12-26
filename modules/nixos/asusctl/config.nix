@@ -6,14 +6,9 @@
     enable = true;
     auraConfigs = lib.mapAttrs (_: text: { inherit text; }) config.mine.asusctl.auraConfigs;
   };
-  # The upstream service file has no [Install] section and relies on D-Bus
-  # activation, but no D-Bus .service activation file is shipped. Force it
-  # to start at boot.
+  # Upstream unit has no [Install] and ships no D-Bus activation file.
   systemd.services.asusd.wantedBy = [ "multi-user.target" ];
-  # asusd.service uses ProtectSystem=strict + ReadWritePaths=/etc/asusd/
-  # Systemd namespace setup fails with status=226/NAMESPACE if /etc/asusd
-  # doesn't exist yet. The NixOS upstream module only creates files under
-  # /etc/asusd when config options are set. Ensure the directory exists
-  # before asusd starts so the sandbox can set up its bind-mount overlay.
+  # asusd's ProtectSystem=strict sandbox fails (status=226/NAMESPACE) when
+  # /etc/asusd is missing; the NixOS module creates it only when configured.
   systemd.tmpfiles.rules = [ "d /etc/asusd 0755 root root -" ];
 }

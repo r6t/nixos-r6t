@@ -43,7 +43,6 @@ let
         continue
       fi
 
-      # Compare current live state against desired YAML
       current=$($INCUS profile show "$name")
       if [ "$current" = "$desired" ]; then
         unchanged=$((unchanged + 1))
@@ -159,7 +158,6 @@ in
         wants = [ "systemd-journal-remote.service" ];
       };
 
-      # Declarative profile management — runs on every boot and nixos-rebuild
       incus-profile-sync = lib.mkIf (cfg.profileDir != null) {
         description = "Enforce incus profiles from nix-managed YAML files";
         after = [
@@ -179,7 +177,6 @@ in
           Type = "oneshot";
           # Consumers can require a completed sync without reapplying every profile.
           RemainAfterExit = true;
-          # Wait up to 30s for incus daemon to become ready before syncing profiles
           ExecStartPre = "${pkgs.bash}/bin/bash -c 'for i in $(seq 1 30); do ${pkgs.incus}/bin/incus info &>/dev/null && exit 0; sleep 1; done; echo incus-profile-sync: timed out waiting for incus; exit 1'";
           ExecStart = profileSyncScript;
         };
@@ -187,7 +184,6 @@ in
     };
   };
 
-  # set secrets
   sops.secrets = lib.mkIf config.mine.sops.available (
     lib.genAttrs [
       "caddy/lab/aws_access_key_id"

@@ -12,17 +12,14 @@ let
   });
 in
 lib.mkMerge [
-  # Base WireGuard exit node configuration
   {
     boot.kernel.sysctl = {
       "net.ipv4.ip_forward" = true;
       "net.ipv6.conf.all.forwarding" = true;
 
-      # Modern conntrack limits for high-throughput exit nodes
       "net.netfilter.nf_conntrack_max" = 2097152;
       "net.netfilter.nf_conntrack_buckets" = 524288;
 
-      # High-throughput buffering
       "net.core.rmem_max" = 134217728;
       "net.core.wmem_max" = 134217728;
       "net.ipv4.tcp_rmem" = "4096 87380 134217728";
@@ -67,8 +64,8 @@ lib.mkMerge [
         after = [ "vpn-exit-guard.service" ];
         path = [ pkgs.iproute2 ];
         # wg-quick auto-assigns lower priorities after a restart when
-        # Tailscale's reserved rules already exist. Pin the full-tunnel rules
-        # behind those rules so daemon transport keeps its underlay bypass.
+        # Tailscale's reserved rules exist; pin full-tunnel rules behind them
+        # so daemon transport keeps its underlay bypass.
         postStart = ''
           mark=${toString cfg.wireguardTransportMark}
           for family in -4 -6; do
@@ -83,8 +80,8 @@ lib.mkMerge [
         '';
       };
 
-      # Restart the tunnel in place when the peer handshake goes stale, without
-      # container or Tailscale identity churn. The fail-closed guard stays up.
+      # Restart in place on stale handshake: no container/identity churn,
+      # and the fail-closed guard stays up.
       wg-handshake-watchdog = {
         description = "Restart the Mullvad tunnel when the peer handshake goes stale";
         path = [ pkgs.wireguard-tools pkgs.coreutils pkgs.systemd ];
@@ -154,8 +151,7 @@ lib.mkMerge [
         enable = true;
         checkReversePath = "loose";
         allowPing = true;
-        # Default-deny forwarding keeps this acting only as an explicit
-        # LAN/tailnet -> Mullvad router, with a kill-switch if wg0 is down.
+        # Default-deny + kill-switch: forward only LAN/tailnet -> Mullvad.
         extraCommands = ''
           iptables -D FORWARD -o ${cfg.lanInterface} ! -d ${cfg.lanCidr} -m comment --comment exit-node-killswitch -j DROP 2>/dev/null || true
           iptables -D FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment exit-node-established -j ACCEPT 2>/dev/null || true
@@ -185,7 +181,6 @@ lib.mkMerge [
     };
   }
 
-  # Tailscale-specific configuration
   (lib.mkIf cfg.enableTailscale {
     mine.tailscale = {
       enable = true;
@@ -228,7 +223,6 @@ lib.mkMerge [
         };
       };
 
-      # GRO forwarding for exit node
       # https://tailscale.com/kb/1320/performance-best-practices#ethtool-configuration
       tailscale-network-optimizations = {
         description = "Apply network optimizations for Tailscale";
@@ -244,8 +238,7 @@ lib.mkMerge [
         };
       };
 
-      # Wait for network stability
-      # use iptables - nftables seems to have stability issues in LXC
+      # iptables mode: nftables proved unstable in LXC
       tailscaled = {
         after = [ "network-online.target" "vpn-exit-guard.service" ];
         requires = [ "vpn-exit-guard.service" ];

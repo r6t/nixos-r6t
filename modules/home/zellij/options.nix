@@ -1,9 +1,8 @@
 { lib, config, isNixOS ? true, ... }:
 
 let
-  # Host identifier: first + last character of the hostname, the same shorthand
-  # the fish prompt builds at runtime (modules/home/fish/config.nix,
-  # fish_prompt).
+  # First + last character of the hostname — the same shorthand the fish
+  # prompt builds at runtime (modules/home/fish/config.nix, fish_prompt).
   slugOf = h:
     if builtins.stringLength h < 2
     then h
@@ -40,10 +39,8 @@ in
 
     hostSlug = lib.mkOption {
       type = lib.types.str;
-      # NixOS hosts derive it: `hostname` there returns networking.hostName.
-      # Standalone home-manager has no hostname to read, so those targets set
-      # it themselves -- and must, since `hostname` can return an FQDN whose
-      # slug is not guessable from the configuration.
+      # NixOS hosts derive it from networking.hostName. Standalone HM targets
+      # must set it: `hostname` can return an FQDN whose slug is not guessable.
       default = if isNixOS then slugOf config.networking.hostName else "";
       example = "ja";
       description = ''

@@ -1,13 +1,4 @@
 # Oxocarbon dark palette — single source of truth for all tool themes.
-# Each color is defined once as a hex string. Consumers import this file
-# and use the conversion helpers to get the format they need.
-#
-# Usage:
-#   let palette = import ../../lib/palette.nix; in
-#   palette.hex.teal          # "#08bdba"
-#   palette.rgb.teal          # "8,189,186"
-#   palette.rgbTriple.teal    # { r = 8; g = 189; b = 186; }
-#   palette.zellijRgb.teal    # "8 189 186"  (space-separated for KDL)
 
 let
   colors = {
@@ -32,7 +23,6 @@ let
     darkblue = "1a1f2e"; # bar/panel background tint (opencode)
   };
 
-  # Parse a 6-char hex string into { r, g, b } integers
   hexToTriple = hex:
     let
       hexDigit = c:

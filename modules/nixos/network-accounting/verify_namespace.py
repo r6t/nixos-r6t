@@ -1,7 +1,7 @@
 """Exercise real NAT/accounting in disposable user/network namespaces.
 
-Run with --remote HOST on an existing management host with nft and ip installed.
-The remote command is unprivileged and changes only its new network namespaces.
+Run with --remote HOST; the remote command is unprivileged and changes only
+its new network namespaces.
 """
 
 # Children deliberately live across several test phases and are reaped in finally.

@@ -145,59 +145,52 @@ in
 
     environment.systemPackages = (with pkgs; [
       steam-devices-udev-rules
-      steam-run # Run non-Steam games/tools with Steam runtime
-      moonlight-qt # Sunshine/Moonlight streaming client
+      steam-run
+      moonlight-qt
     ]) ++ lib.optional cfg.profileLauncher.enable steamProfileLauncher;
 
-    # Enable Gamemode (System-level optimization)
     programs.gamemode.enable = true;
     users.users.${userConfig.username}.extraGroups = [ "gamemode" ];
 
     programs.steam = {
       enable = true;
 
-      # Inject packages into the Steam FHS environment (64-bit targetPkgs)
-      # These are visible inside the bubblewrap sandbox at /usr/bin and /usr/lib
+      # Injected into the FHS env (64-bit targetPkgs); visible inside the
+      # bubblewrap sandbox at /usr/bin and /usr/lib
       extraPackages = (with pkgs; [
         mangohud
         gamemode
         gamescope
       ]) ++ lib.optional cfg.profileLauncher.enable steamProfileLauncher;
 
-      # Bubblewrap sandbox hardening
-      # The NixOS steam wrapper auto-mounts every top-level directory (except
-      # /nix, /dev, /proc, /etc, /tmp) read-write into the namespace.
-      # extraBwrapArgs are appended after auto_mounts, so later --bind/--tmpfs
-      # directives override earlier ones for the same path.
+      # The NixOS steam wrapper auto-mounts every top-level dir (except /nix,
+      # /dev, /proc, /etc, /tmp) rw; extraBwrapArgs append after auto_mounts,
+      # so later --bind/--tmpfs override earlier ones for the same path.
       package = pkgs.steam.override {
-        # Inject MangoHud into multiPkgs so both 32-bit and 64-bit Vulkan
-        # layer libraries are available inside the FHS namespace
+        # multiPkgs injection: 32- and 64-bit Vulkan layers inside the FHS env
         extraLibraries = pkgs: [ pkgs.mangohud ];
         extraBwrapArgs = [
-          # Redirect home to an isolated sandbox directory
           "--bind"
           cfg.sandboxDir
           "/home/${userConfig.username}"
-          # Hide everything behind /mnt (LUKS volumes, external drives, etc.)
+          # /mnt hides LUKS volumes and external drives
           "--tmpfs"
           "/mnt"
         ];
       };
 
       extraCompatPackages = [
-        pkgs.proton-ge-bin # Declarative Proton-GE via STEAM_EXTRA_COMPAT_TOOLS_PATHS
+        pkgs.proton-ge-bin # via STEAM_EXTRA_COMPAT_TOOLS_PATHS
       ];
 
-      extest.enable = true; # Controller compatibility
+      extest.enable = true; # controller input test device
     };
 
-    # Ensure the sandbox home directory exists with correct ownership
     systemd.tmpfiles.rules = [
       "d ${cfg.sandboxDir} 0755 ${userConfig.username} users -"
     ];
 
-    # Realtime scheduling permissions for games
-    # Required because Steam runs in bubblewrap sandbox where capabilities don't work
+    # RT scheduling via PAM limits: capabilities don't survive the bwrap sandbox
     security.pam.loginLimits = [
       { domain = "@gamemode"; item = "nice"; type = "-"; value = "-20"; }
       { domain = userConfig.username; item = "rtprio"; type = "-"; value = "98"; }

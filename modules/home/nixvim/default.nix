@@ -11,9 +11,8 @@ let
     oauth = false;
     headers.Authorization = "Bearer {env:HA_MCP_TOKEN}";
   };
-  # OpenCode Go ZDR policy: hide every Go model that trains on prompts or
-  # retains data (https://opencode.ai/v2/docs/console/go/#privacy). The Go
-  # catalog changes over time; revisit when new models appear.
+  # OpenCode Go ZDR policy: hide Go models that train on prompts or retain
+  # data (https://opencode.ai/v2/docs/console/go/#privacy); catalog changes.
   goZdrGuardrail = {
     providers.opencode-go.models = lib.genAttrs [
       "beam-free" # 30-day retention
@@ -31,7 +30,6 @@ let
     goZdrGuardrail
     // lib.optionalAttrs llamaCfg.enable
       {
-        # The local/remote LLM endpoint exposes a fully OpenAI-compatible /v1 API.
         provider.llamacpp = {
           npm = "@ai-sdk/openai-compatible";
           name = "OpenAI-compatible local LLM";
@@ -44,16 +42,12 @@ let
                 inherit (m) name;
               }
               // lib.optionalAttrs (m.context != null && m.output != null) {
-                # opencode schema requires BOTH context and output when limit is present.
-                # Omit limit entirely if either field is null — partial limit is invalid.
+                # opencode schema: limit requires BOTH context and output; omit if either is null.
                 limit = { inherit (m) context output; };
               }
               // lib.optionalAttrs (m.variants != { }) {
-                # opencode `variants` per model. Each variant's attrs are
-                # spread into the model's `options` (and from there into
-                # the request body for OpenAI-compatible providers) when
-                # the user selects that variant via /models or
-                # variant_cycle.
+                # Variant attrs spread into model options (then the request body)
+                # when selected via /models or variant_cycle.
                 inherit (m) variants;
               }
             )
@@ -68,7 +62,6 @@ let
   # Keep the OpenCode theme independent from the local llama-server provider.
   opencodeTheme = {
     defs = {
-      # Oxocarbon dark palette — from modules/lib/palette.nix
       inherit (c) base00 base01 base02 base03 base04 base05
         teal cyan blue pink lightpink green violet lightblue;
       inherit (c) coolGray darkblue;
@@ -129,16 +122,13 @@ let
     };
   };
 
-  # Shared packages
   nixvimPackages = with pkgs; [
-    # formatters
     python3Packages.black
     python3Packages.isort
     prettier
     shfmt
     go # provides gofmt and goimports
     rustfmt
-    # linters
     alejandra
     deadnix
     nixpkgs-fmt
@@ -147,10 +137,8 @@ let
     stylua
     statix
     yamlfmt
-    # media
     viu
     chafa
-    # tools
     lsof
     tree-sitter
   ];
@@ -161,7 +149,6 @@ let
     else
       config.programs.nixvim.plugins.treesitter.package;
 
-  # Shared nixvim configuration
   nixvimConfig = {
     programs.nixvim = {
       version.enableNixpkgsReleaseCheck = false;
@@ -172,30 +159,26 @@ let
         direnv-vim
         oxocarbon-nvim
         snacks-nvim
-        # zellij-nvim removed: upstream Lilja/zellij.nvim has no LICENSE file
-        # and the repo is archived. See docs/NIXVIM.md for context and the
-        # smart-splits.nvim (MIT) replacement TODO.
+        # zellij-nvim removed: upstream archived, no LICENSE — see docs/NIXVIM.md
+        # (smart-splits.nvim MIT replacement TODO)
         nvim-lspconfig
       ];
 
       extraConfigLua = ''
-        -- Auto-reload files when changed externally (by git, formatters, etc.)
-        -- This works together with autoread option to automatically reload buffers
+        -- autoread alone never re-reads: these autocmds trigger checktime
         local autoread_group = vim.api.nvim_create_augroup("autoread", { clear = true })
 
-        -- Check for file changes when entering a buffer or gaining focus
         vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold" }, {
           group = autoread_group,
           pattern = "*",
           callback = function()
-            -- Only check if the buffer is a normal file and is loaded
             if vim.bo.buftype == "" and vim.fn.getcmdwintype() == "" then
               vim.cmd("checktime")
             end
           end,
         })
 
-        -- Suppress the "file changed" prompt and reload automatically
+        -- notify instead of the default "file changed" prompt
         vim.api.nvim_create_autocmd("FileChangedShellPost", {
           group = autoread_group,
           pattern = "*",
@@ -204,9 +187,7 @@ let
           end,
         })
 
-        -- Auto-hover on CursorHold: show LSP documentation after updatetime (100ms) of no movement.
-        -- Only fires in normal mode when an LSP client is attached to avoid noisy popups in
-        -- non-LSP buffers. Manual trigger remains available via <leader>lh.
+        -- auto-hover on CursorHold only with an attached LSP client; manual: <leader>lh
         vim.api.nvim_create_autocmd("CursorHold", {
           group = vim.api.nvim_create_augroup("lsp_auto_hover", { clear = true }),
           callback = function()
@@ -225,9 +206,8 @@ let
       highlight.ExtraWhitespace.bg = "red";
 
       keymaps = [
-        # Zellij-aware pane/split navigation (Ctrl+hjkl)
-        # From nvim: moves between nvim splits, crosses into zellij panes at edges
-        # From fish panes: use Alt+hjkl instead (zellij native)
+        # Zellij-aware Ctrl+hjkl: moves nvim splits, crosses into zellij panes at
+        # edges; from fish panes use Alt+hjkl (zellij native)
         {
           action = "<cmd>ZellijNavigateLeft<CR>";
           key = "<C-h>";
@@ -249,7 +229,6 @@ let
           options.desc = "Navigate right (nvim split or zellij pane)";
         }
 
-        # Buffer navigation
         {
           action = "<cmd>bnext<CR>";
           key = "<leader>bn";
@@ -266,7 +245,6 @@ let
           options.desc = "Buffer format";
         }
 
-        # Fugitive
         {
           action = "<cmd>Git add -p<CR>";
           key = "<leader>ga";
@@ -350,13 +328,11 @@ let
           options.desc = "3-way diff (conflict resolution)";
         }
         {
-          # In 3-way diff: pull hunk from target/ours (left pane)
           action = "<cmd>diffget //2<CR>";
           key = "<leader>g2";
           options.desc = "Diffget from target/ours (//2)";
         }
         {
-          # In 3-way diff: pull hunk from merge/theirs (right pane)
           action = "<cmd>diffget //3<CR>";
           key = "<leader>g3";
           options.desc = "Diffget from merge/theirs (//3)";
@@ -392,7 +368,6 @@ let
           options.desc = "Gread: revert buffer to index";
         }
 
-        # Gitsigns (hunk operations)
         {
           action = "<cmd>Gitsigns preview_hunk<CR>";
           key = "<leader>gh";
@@ -426,14 +401,12 @@ let
           options.desc = "Reset git hunk";
         }
 
-        # LSP
         {
           action = "<cmd>LspInfo<CR>";
           key = "<leader>li";
           options.desc = "LSP Info";
         }
         {
-          # Shows function signatures, types, and documentation in a float window
           action = "<cmd>lua vim.lsp.buf.hover()<CR>";
           key = "<leader>lh";
           options.desc = "LSP Hover documentation";
@@ -490,7 +463,6 @@ let
           options.desc = "Previous diagnostic";
         }
 
-        # Quickfix navigation
         {
           action = "<cmd>cnext<CR>";
           key = "<leader>qn";
@@ -512,14 +484,12 @@ let
           options.desc = "Close Trouble";
         }
 
-        # File navigation
         {
           action = "<cmd>Oil<CR>";
           key = "<leader>-";
           options.desc = "File navigation";
         }
 
-        # Snacks Picker (f for find)
         {
           action = "<cmd>lua Snacks.picker.files()<CR>";
           key = "<leader>ff";
@@ -786,12 +756,6 @@ let
               enable = true;
               lookahead = true;
               keymaps = {
-                # Usage examples:
-                # vaf - select around function (including signature)
-                # vif - select inside function (body only)
-                # daf - delete entire function
-                # yif - yank function body
-                # cac - change entire class
                 "af" = "@function.outer";
                 "if" = "@function.inner";
                 "ac" = "@class.outer";
@@ -876,10 +840,9 @@ in
       sops.secrets = lib.mkIf cfg.enableSopsSecrets {
         "BEDROCK_KEYS" = { owner = userConfig.username; };
         "OPENROUTER_API_KEY" = { owner = userConfig.username; };
-        # HA_MCP_TOKEN is always provisioned when sops secrets are enabled, regardless
-        # of enableHaMcp. This allows project-level opencode.json files (e.g. in
-        # ~/git/appdaemons) to use {env:HA_MCP_TOKEN} without it being in the global
-        # opencode.json. The fish sops-secrets script loads it into the environment.
+        # Always provisioned, not gated on enableHaMcp: project-level
+        # opencode.json files (~/git/appdaemons) use {env:HA_MCP_TOKEN}; the
+        # fish sops-secrets script exports it.
         "HA_MCP_TOKEN" = { owner = userConfig.username; };
       };
     }

@@ -1,7 +1,6 @@
 { pkgs, self, ... }:
 
 let
-  # --- Custom Package Definitions ---
   pick_1_6_0 = pkgs.python3.pkgs.buildPythonPackage rec {
     pname = "pick";
     version = "1.6.0";
@@ -41,7 +40,6 @@ let
     ];
   };
 
-  # --- Shared Tool Definitions ---
   baseTools = with pkgs; [
     fish
     mr
@@ -68,8 +66,6 @@ let
     eslint
   ];
 
-  # --- Shell Helper Function ---
-
   baseShellHook = name: ''
     export DEVSHELL_NAME="${name}"
   '';
@@ -88,8 +84,6 @@ let
       '';
     };
 
-  # --- AWS Base Configuration ---
-  # Shared packages and environment for aws devshell
   awsBase = {
     nativeBuildInputs = baseTools ++ (with pkgs; [
       awscli2
@@ -103,7 +97,6 @@ let
     packages = [ ];
   };
 
-  # AWS devshell shellHook - for personal NixOS systems
   awsShellHook = ''
     ${
       if pkgs.stdenv.hostPlatform.system == "x86_64-linux"
@@ -111,21 +104,16 @@ let
       else ""
     }
     ${baseShellHook "aws"}
-    # Python CDK: aws-cdk-lib/constructs/cdk-nag aren't in nixpkgs (weekly releases),
-    # so they live in a project-local uv venv. Pin uv to this shell's Nix Python
-    # instead of letting it download its own interpreter.
+    # aws-cdk-lib/constructs/cdk-nag aren't in nixpkgs (weekly releases); they
+    # live in a project-local uv venv pinned to this shell's Nix Python.
     export UV_PYTHON_PREFERENCE="only-system"
     export UV_PYTHON="${pkgs.python3}/bin/python3"
   '';
 
 in
 {
-  # --- Shell Definitions ---
-
   default = mkShell { name = "nix"; };
 
-  # AWS devshell - for personal NixOS systems
-  # Uses mkShell to include standard build toolchain for flexibility
   aws = pkgs.mkShell (awsBase // {
     shellHook = awsShellHook;
   });

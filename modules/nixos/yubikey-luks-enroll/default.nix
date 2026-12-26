@@ -50,7 +50,6 @@ let
       echo "YubiKey slot: $YUBIKEY_SLOT"
       echo ""
 
-      # Check YubiKey
       echo "Checking for YubiKey..."
       if ! ykinfo -v >/dev/null 2>&1; then
         echo "ERROR: No YubiKey detected. Plug it in and try again."
@@ -58,18 +57,15 @@ let
       fi
       echo "YubiKey found."
 
-      # Check LUKS device exists
       if [ ! -e "$LUKS_DEV" ]; then
         echo "ERROR: LUKS device $LUKS_DEV not found."
         exit 1
       fi
 
-      # Generate salt
       echo "Generating $SALT_LENGTH-byte random salt..."
       SALT="$(dd if=/dev/random bs=1 count="$SALT_LENGTH" 2>/dev/null | rbtohex)"
       echo "Salt: $SALT"
 
-      # Challenge YubiKey
       echo "Challenging YubiKey slot $YUBIKEY_SLOT..."
       CHALLENGE="$(echo -n "$SALT" | openssl dgst -binary -sha512 | rbtohex)"
       RESPONSE="$(ykchalresp "-$YUBIKEY_SLOT" -x "$CHALLENGE" 2>/dev/null)"
@@ -81,12 +77,11 @@ let
       fi
       echo "Got response."
 
-      # Derive LUKS key (single-factor: empty passphrase via echo)
+      # single-factor: empty passphrase via echo
       echo "Deriving LUKS key via PBKDF2-SHA512 ($ITERATIONS iterations)..."
       K_LUKS="$(echo | pbkdf2-sha512 "$KEY_LENGTH" "$ITERATIONS" "$RESPONSE" | rbtohex)"
       echo "Derived key: ''${#K_LUKS} hex chars"
 
-      # Write salt file
       echo "Writing salt file to $SALT_FILE..."
       SALT_DIR="$(dirname "$SALT_FILE")"
       if [ ! -d "$SALT_DIR" ]; then
@@ -95,17 +90,14 @@ let
       printf '%s\n%s' "$SALT" "$ITERATIONS" > "$SALT_FILE"
       echo "Salt file written."
 
-      # Verify
       echo "Verifying salt file contents:"
       cat "$SALT_FILE"
       echo ""
 
-      # Write derived key to a temp file for cryptsetup
       KEY_FILE="$(mktemp)"
       trap 'rm -f "$KEY_FILE"' EXIT
       echo -n "$K_LUKS" | hextorb > "$KEY_FILE"
 
-      # Add key to LUKS
       echo ""
       echo "Adding YubiKey-derived key to LUKS volume."
       echo "You will be prompted for your EXISTING LUKS passphrase."

@@ -1,21 +1,16 @@
 { lib, config, userConfig, isNixOS ? true, ... }:
 
 let
-  # Read from the options rather than function args: config.nix is
-  # direct-imported by profiles (DENDRITIC.md), where only specialArgs and
-  # built-in module args exist and function defaults are not honored.
+  # From options, not function args: profiles direct-import this file
+  # (DENDRITIC.md), where function defaults are not honored.
   cfg = config.mine.home.zellij;
   wrapHome = import ../../lib/mkPortableHomeConfig.nix { inherit isNixOS userConfig; };
   p = (import ../../lib/palette.nix).zellijRgb;
 
-  # The one persistent session per host. Named for the host (fish-main-ja,
-  # fish-main-ml) so `zellij ls` and the session manager stay readable when
-  # sessions are open on several machines at once; see options.nix hostSlug.
+  # Per-host name (options.nix hostSlug) keeps `zellij ls` distinct across machines.
   sessionName = "fish-main" + (if cfg.hostSlug == "" then "" else "-${cfg.hostSlug}");
 
-  # Expand a leading ~ here: the generated `ssh-add` arguments are shell-quoted
-  # (paths may contain spaces), and quoting suppresses fish's own tilde
-  # expansion, so a literal "~/..." would not resolve.
+  # Expand ~ here: escapeShellArg quoting suppresses fish's own tilde expansion.
   addKeyPaths = map
     (k:
       if lib.hasPrefix "~/" k
@@ -23,7 +18,6 @@ let
       else k)
     cfg.sshzAddKeys;
 
-  # Oxocarbon theme — colors from modules/lib/palette.nix
   oxocarbonTheme = ''
     themes {
         oxocarbon {
@@ -47,9 +41,7 @@ let
                 emphasis_2 ${p.green}
                 emphasis_3 ${p.blue}
             }
-            // bare text (Ctrl/Alt modifier labels etc.)
-            // background fills the bar — dark violet tint lifts it off
-            // the terminal without screaming for attention
+            // bare text (Ctrl/Alt modifier labels etc.); dark violet bar bg
             text_unselected {
                 base ${p.lightblue}
                 background ${p.darkviolet}
@@ -192,9 +184,8 @@ wrapHome {
       session_name = sessionName;
       attach_to_session = true;
       hide_tabs_bar_when_one_tab = true;
-      # Resolved on PATH, NOT as a store path: a zellij server can outlive the
-      # generation it started in (`sshz` sessions run for weeks), and a store
-      # path it still holds open stops resolving after a switch + nix GC.
+      # Resolved on PATH, not as a store path: a zellij server outlives its
+      # generation, and a held store path stops resolving after switch + GC.
       default_shell = "fish";
       default_layout = "custom-compact-top";
       pane_frames = true;
@@ -227,8 +218,7 @@ wrapHome {
           "bind \"Super o\"" = { SwitchToMode._args = [ "Session" ]; };
           "bind \"Super m\"" = { SwitchToMode._args = [ "Move" ]; };
           "bind \"Alt n\"" = { NewPane = { }; };
-          # Alt h/j/k/l: use zellij defaults (MoveFocusOrTab for h/l, MoveFocus for j/k)
-          # Direct tab switching - no Tab mode needed
+          # Alt h/j/k/l intentionally left at zellij defaults
           "bind \"Alt 1\"" = { GoToTab = 1; };
           "bind \"Alt 2\"" = { GoToTab = 2; };
           "bind \"Alt 3\"" = { GoToTab = 3; };
@@ -238,7 +228,6 @@ wrapHome {
           "bind \"Alt 7\"" = { GoToTab = 7; };
           "bind \"Alt 8\"" = { GoToTab = 8; };
           "bind \"Alt 9\"" = { GoToTab = 9; };
-          # Tab management
           "bind \"Alt t\"" = { NewTab = { }; };
           "bind \"Alt r\"" = { SwitchToMode._args = [ "RenameTab" ]; };
           # Alt [ / Alt ] left at defaults (PreviousSwapLayout / NextSwapLayout)
@@ -250,9 +239,8 @@ wrapHome {
     };
   };
 
-  # Declared here rather than in the fish leaf because it needs this module's
-  # session name. home-manager's fish module gates its own config on
-  # programs.fish.enable, so this is inert on a host without fish.
+  # Lives here, not in the fish leaf: needs this module's options. HM's fish
+  # module gates on programs.fish.enable, so inert on hosts without fish.
   xdg.configFile."fish/completions/sshz.fish" = lib.mkIf (cfg.sshzHosts != { }) {
     text = ''
       complete -c sshz -f -n '__fish_is_first_arg' -a '${lib.concatStringsSep " " (lib.attrNames cfg.sshzHosts)}'
@@ -269,7 +257,6 @@ wrapHome {
       end
       ${lib.optionalString (cfg.sshzHosts != { }) ''
 
-      # Short names from sshzHosts stand in for the full hostname.
       switch $argv[1]
       ${lib.concatStrings (lib.mapAttrsToList (n: h: ''
           case ${lib.escapeShellArg n}
@@ -278,20 +265,11 @@ wrapHome {
       end
       ''}
 
-      # An empty agent forwards nothing, so git on the remote host cannot push
-      # or sign. Load the configured keys (sshzAddKeys) rather than leaving it
-      # to a manual ssh-add: with a passphrase-free key this is silent.
-      # Deliberately NOT done with AddKeysToAgent in ~/.ssh/config -- on work
-      # hosts that file is owned and rewritten by a corporate tool.
-      #
-      # Re-add when the agent holds no identities, AND ALSO when a key has a
-      # sibling *-cert.pub that the agent is not currently carrying. That
-      # second case is the one that bites: a short-lived certificate (Midway
-      # reissues daily) expires out of the agent while the plain key stays, so
-      # an "is the agent empty" test passes and the stale agent silently loses
-      # access to anything that authenticates the CERTIFICATE rather than the
-      # key -- code.aws.dev GitLab does exactly that. Hosts whose keys have no
-      # cert file never take this branch, so nothing re-prompts there.
+      # An empty agent forwards nothing: remote git cannot push or sign.
+      # Re-add also when a key's *-cert.pub sibling is missing from the agent:
+      # short-lived certs (Midway reissues daily) expire while the plain key
+      # stays, silently breaking cert-based auth (code.aws.dev GitLab).
+      # Not AddKeysToAgent in ~/.ssh/config: work hosts rewrite that file.
       ${if addKeyPaths == [ ] then "true" else ''
         set -l __sshz_keys ${lib.escapeShellArgs addKeyPaths}
         set -l __sshz_need 0
@@ -313,45 +291,28 @@ wrapHome {
         end
       ''}
 
-      # The agent link gives panes a stable $SSH_AUTH_SOCK. A zellij server
-      # keeps the environment of the connection that started it, and that
-      # connection's socket dies on disconnect; relinking here means a
-      # reattach hands every existing pane a live agent again.
-      # Bare `zellij`, with no session named here: settings.session_name plus
-      # attach_to_session on the REMOTE host decide which session this joins,
-      # so the host owns its own name and this function works against any host
-      # whose slug it cannot know.
+      # Stable agent socket: a zellij server keeps the env of its first
+      # connection, whose socket dies on disconnect; relinking on reattach
+      # gives existing panes a live agent again.
+      # Bare `zellij`: the REMOTE host's session_name/attach_to_session pick
+      # the session, so this works against hosts whose slug it cannot know.
       set -l script 'if [ -n "$SSH_AUTH_SOCK" ]; then ln -sfn "$SSH_AUTH_SOCK" "$HOME/.ssh/agent.sock"; fi; SSH_AUTH_SOCK="$HOME/.ssh/agent.sock"; export SSH_AUTH_SOCK; exec zellij'
 
-      # `bash -lc`, and nothing about it is shell configuration: a LOGIN shell
-      # is what sources the host's /etc profile, and that is what puts nix on
-      # PATH so plain `zellij` resolves without a store or profile path.
-      # sshd would otherwise run this through a NON-login shell with a bare
-      # PATH. bash because every Linux host has one -- NixOS hosts here
-      # install no zsh (modules/profiles/system-core/system-shell.nix), and
-      # $SHELL cannot be used since fish would not parse this POSIX script.
-      # Single-quoted so the outer shell passes the script through unexpanded.
+      # bash -lc: a LOGIN shell sources /etc/profile, putting nix on PATH so
+      # bare `zellij` resolves; sshd's default non-login shell would not. bash
+      # because every host has it and fish cannot parse this POSIX script.
+      # Single-quoted so the outer shell passes it through unexpanded.
       set -l remote "bash -lc '$script'"
 
-      # -t: zellij is a full-screen TUI and needs a pty.
-      # -A: git auth and commit signing on the remote host use the local agent,
-      #     so no private key has to live there.
+      # -A: remote git auth/signing uses the local agent; no key lives there.
       ssh -t -A $argv "$remote"
       set -l rc $status
 
-      # Restore this terminal's input modes. zellij turns on the kitty
-      # progressive keyboard protocol, mouse reporting and bracketed paste on
-      # the REMOTE side, and normally turns them off as it exits -- but when the
-      # connection dies first (wssh's node proxy throwing EPIPE on teardown is
-      # one way) that cleanup never reaches the terminal. The terminal then
-      # keeps CSI-u encoding every keypress, so modifier keys appear to spam
-      # symbols into the local shell until Alacritty is restarted. kitty's own
-      # protocol docs describe exactly this and tell the user to run `reset`.
-      #
-      # Emitted LOCALLY, so a dead remote connection cannot skip it. Pop one
-      # keyboard-stack entry, then clear the flags outright in case the stack
-      # depth is not what we think; fish re-enables bracketed paste on its next
-      # prompt, so turning it off here costs nothing.
+      # Restore input modes LOCALLY so a dead remote connection cannot skip
+      # it: when the connection dies before zellij's cleanup (wssh proxy EPIPE
+      # on teardown), the kitty keyboard/mouse/bracketed-paste flags stay on
+      # and the local terminal mis-encodes keypresses until restarted. Pop the
+      # keyboard stack, then clear outright; fish re-enables paste on prompt.
       if isatty stdout
           printf '\e[<u\e[=0;1u'                          # kitty keyboard: pop, then clear
           printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l'   # mouse reporting off

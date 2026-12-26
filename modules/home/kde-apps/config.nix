@@ -3,10 +3,10 @@ let
   cfg = config.mine.home.kde-apps;
   palette = import ../../lib/palette.nix;
 
-  # Python interpreter with the dbus-python + GLib bindings needed by the SNI daemon.
+  # Interpreter for the SNI tray daemon
   python = pkgs.python3.withPackages (ps: [
     ps.dbus-python # pure D-Bus bindings (no GUI toolkit)
-    ps.pygobject3 # GLib.MainLoop via gi.repository.GLib
+    ps.pygobject3
   ]);
 
   # Generic SNI tray daemon used by llama.cpp and host-defined systemd units.
@@ -39,27 +39,26 @@ in
             dpkg # Krusader support
             findutils # Krusader support
             lhasa # Krusader support
-            kdiff3 # KDE utility
-            krename # KDE utility
-            krusader # KDE file manager
-            kdePackages.breeze # KDE Breeze theme
-            kdePackages.breeze-gtk # KDE Breeze theme
-            kdePackages.breeze-icons # KDE app icons
-            kdePackages.elisa # KDE music player
-            kdePackages.filelight # KDE disk utilization visualizer
-            kdePackages.gwenview # KDE image viewer
-            kdePackages.kalk # KDE Calculator, Kcalc alternative
-            kdePackages.kdeconnect-kde # KDE Connect phone pairing
-            kdePackages.kdialog # KDE app support
+            kdiff3
+            krename
+            krusader
+            kdePackages.breeze
+            kdePackages.breeze-gtk
+            kdePackages.breeze-icons
+            kdePackages.elisa
+            kdePackages.filelight
+            kdePackages.gwenview
+            kdePackages.kalk
+            kdePackages.kdeconnect-kde
+            kdePackages.kdialog
             kdePackages.kget # Krusader support
-            kdePackages.kio-extras # KDE support
-            kdePackages.polkit-kde-agent-1 # KDE privlege escalation helper
-            kdePackages.qtwayland # KDE app support + https://wiki.hyprland.org/hyprland-wiki/pages/Nvidia/
+            kdePackages.kio-extras
+            kdePackages.polkit-kde-agent-1
+            kdePackages.qtwayland # Nvidia Wayland workaround: https://wiki.hyprland.org/hyprland-wiki/pages/Nvidia/
             rar # Krusader support
           ];
-          # Note: the on-screen keyboard (plasma-keyboard) is installed
-          # system-wide by mine.kde.tablet — not here. The kde-apps.tablet
-          # option remains here for any future home-manager-side tablet tweaks.
+          # plasma-keyboard is installed system-wide by mine.kde.tablet, not
+          # here; kde-apps.tablet stays for future home-manager-side tweaks.
         };
 
 
@@ -114,7 +113,7 @@ in
             enable = true;
             overrideConfig = true;
             krunner = {
-              historyBehavior = "enableSuggestions"; # or disabled or enableAutoComplete
+              historyBehavior = "enableSuggestions";
               position = "center";
               shortcuts.launch = "Meta";
             };
@@ -177,41 +176,36 @@ in
                     };
                   }
                 ];
-                # values: none, autohide, dodgewindows, normalpanel, windowsgobelow
                 hiding = "dodgewindows";
               }
             ];
 
-            # NOTE: PowerDevil blocks logind lid-switch handling and enforces sleep
-            # policy here instead. Logind settings (hosts/*/configuration.nix) serve as
-            # fallback. Keep both in sync.
-            # Lid close always triggers s2idle suspend — no hibernate.
-            # Low battery (<30%) + idle 5 min → hibernate (safety net).
-            # Ctrl+Meta+L → explicit hibernate on demand.
+            # PowerDevil overrides logind lid-switch handling; logind settings
+            # in hosts/*/configuration.nix are the fallback — keep both in sync.
             powerdevil = {
               AC = {
                 autoSuspend.action = "nothing";
                 powerButtonAction = "shutDown";
                 turnOffDisplay.idleTimeout = 3600;
-                whenSleepingEnter = "standby"; # stay in s2idle on AC for network availability
+                whenSleepingEnter = "standby"; # s2idle keeps the network up on AC
               };
               battery = {
                 autoSuspend = {
                   action = "sleep";
-                  idleTimeout = 600; # 10 min idle on battery → sleep
+                  idleTimeout = 600;
                 };
                 powerButtonAction = "sleep";
                 turnOffDisplay.idleTimeout = 300;
-                whenSleepingEnter = "standby"; # s2idle on battery — no hibernate
+                whenSleepingEnter = "standby"; # "standby" = s2idle, not hibernate
               };
               lowBattery = {
                 autoSuspend = {
                   action = "hibernate";
-                  idleTimeout = 300; # 300s idle at <30% battery → hibernate
+                  idleTimeout = 300; # PowerDevil lowBattery threshold: <30%
                 };
                 powerButtonAction = "hibernate";
                 turnOffDisplay.idleTimeout = 120;
-                whenSleepingEnter = "standby"; # s2idle, no hibernate
+                whenSleepingEnter = "standby";
               };
             };
             session = {
@@ -220,7 +214,8 @@ in
             };
             spectacle = {
               shortcuts = {
-                # Meta + Shift + 234 window monitor region, 567 window monitor region
+                # @#$ and !&^% are Shift+234 / Shift+567: capture then record
+                # window / monitor / region
                 captureActiveWindow = [ "Meta+@" ];
                 captureCurrentMonitor = [ "Meta+#" ];
                 captureRectangularRegion = [ "Meta+$" ];
@@ -317,24 +312,23 @@ in
               "services/org.kde.kscreen.desktop"."ShowOSD" = "Meta+D";
             };
             configFile = {
-              # global plasma settings
               "baloofilerc"."General"."dbVersion" = 2;
               "baloofilerc"."General"."exclude filters" = "*~,*.part,*.o,*.la,*.lo,*.loT,*.moc,moc_*.cpp,qrc_*.cpp,ui_*.h,cmake_install.cmake,CMakeCache.txt,CTestTestfile.cmake,libtool,config.status,confdefs.h,autom4te,conftest,confstat,Makefile.am,*.gcode,.ninja_deps,.ninja_log,build.ninja,*.csproj,*.m4,*.rej,*.gmo,*.pc,*.omf,*.aux,*.tmp,*.po,*.vm*,*.nvram,*.rcore,*.swp,*.swap,lzo,litmain.sh,*.orig,.histfile.*,.xsession-errors*,*.map,*.so,*.a,*.db,*.qrc,*.ini,*.init,*.img,*.vdi,*.vbox*,vbox.log,*.qcow2,*.vmdk,*.vhd,*.vhdx,*.sql,*.sql.gz,*.ytdl,*.tfstate*,*.class,*.pyc,*.pyo,*.elc,*.qmlc,*.jsc,*.fastq,*.fq,*.gb,*.fasta,*.fna,*.gbff,*.faa,po,CVS,.svn,.git,_darcs,.bzr,.hg,CMakeFiles,CMakeTmp,CMakeTmpQmake,.moc,.obj,.pch,.uic,.npm,.yarn,.yarn-cache,__pycache__,node_modules,node_packages,nbproject,.terraform,.venv,venv,core-dumps,lost+found";
               "baloofilerc"."General"."exclude filters version" = 9;
               "bluedevilglobalrc"."Global"."launchState" = "remember";
-              # Touchpad settings are host-specific (device IDs vary by hardware).
-              # Configured per-host via programs.plasma.input.touchpads in hosts/*/configuration.nix.
+              # Touchpad device IDs vary by hardware; configured per-host via
+              # programs.plasma.input.touchpads in hosts/*/configuration.nix.
               "kded5rc"."Module-browserintegrationreminder"."autoload" = false;
               "kded5rc"."Module-device_automounter"."autoload" = false;
               "kdeglobals"."DirSelect Dialog"."DirSelectDialog Size" = "640,480";
-              "kdeglobals"."General"."AccentColor" = palette.rgb.lightblue; # oxocarbon lightblue
+              "kdeglobals"."General"."AccentColor" = palette.rgb.lightblue;
               "kdeglobals"."General"."LastUsedCustomAccentColor" = palette.rgb.lightblue;
               "kdeglobals"."General"."TerminalApplication" = "alacritty";
               "kdeglobals"."General"."TerminalService" = "Alacritty.desktop";
               "kwinrc"."Desktops"."Number" = 2;
               "kwinrc"."Desktops"."Rows" = 1;
-              # KWin ≥6.7 dropped NightColor Mode/coordinates; night light now cycles
-              # via the system location (geoclue), so only the Active key remains.
+              # KWin ≥6.7 dropped NightColor Mode/coordinates; night light
+              # follows the system location (geoclue).
               "kwinrc"."NightColor"."Active" = true;
               "kwinrc"."WindowActions"."Wheel" = "changeOpacity";
               "kwinrc"."Windows"."DelayFocusInterval" = 0;
@@ -349,7 +343,6 @@ in
       };
     }
 
-    # SNI tray daemons run alongside KDE and control authorized system units.
     (lib.mkIf (trayItems != { }) {
       home-manager.users.${userConfig.username} = {
         home.packages = [ systemdServiceTrayScript ];

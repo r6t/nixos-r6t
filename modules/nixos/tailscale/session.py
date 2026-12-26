@@ -77,11 +77,8 @@ def running_flags(flags, state):
 def enroll(config, timeout=90):
     """Join with the final name; required exits are selected post-join by required_exit.py.
 
-    Persisted state can still report Running after the control plane has
-    deauthorized the machine key, so a join only counts once it stays
-    Running without an auth URL. A later NeedsLogin/auth-URL flip retries
-    the enrollment with the managed key instead of leaving a half-joined
-    node that peers can never see.
+    Persisted state can report Running after the control plane deauthorized the
+    key, so a join counts only once it stays Running without an auth URL.
     """
     name = instance_hostname(config)
     if config.get("seed"):
@@ -107,9 +104,8 @@ def enroll(config, timeout=90):
         if not authorized:
             command.append(f"--auth-key=file:{config['auth_key_file']}")
             if config.get("managed_exit"):
-                # Explicitly clear stale prefs during reauthentication, behind the
-                # required-workload guard. The required exit is re-selected by
-                # required_exit.py once the replacement peer is visible.
+                # Clear stale prefs during reauthentication; required_exit.py
+                # re-selects the exit once the replacement peer is visible.
                 command += ["--exit-node=", "--exit-node-allow-lan-access=false"]
         elif config.get("managed_exit"):
             command.append("--exit-node-allow-lan-access=false")

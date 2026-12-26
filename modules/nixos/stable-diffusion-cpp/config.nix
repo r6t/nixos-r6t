@@ -4,17 +4,13 @@ let
   cfg = config.mine.stable-diffusion-cpp;
 in
 {
-  # sd-server systemd service.
-  # When autoStart = false, the service is defined but not started at boot.
-  # Conflicts with llama-cpp.service so that GPU VRAM is not double-allocated.
-  # Starting sd-server automatically stops the LLM; stopping sd-server restarts it.
+  # conflicts = llama-cpp: they share 16 GiB VRAM; starting sd-server stops
+  # the LLM, and stopping sd-server lets it restart.
   systemd.services.stable-diffusion-cpp = {
     description = "stable-diffusion.cpp image generation server (sd-server)";
     after = [ "network.target" ];
     wantedBy = lib.mkIf cfg.autoStart [ "multi-user.target" ];
 
-    # Mutual exclusion with the LLM — they share 16 GiB VRAM.
-    # systemd will stop llama-cpp when sd-server is started.
     conflicts = [ "llama-cpp.service" ];
 
     serviceConfig = {
@@ -22,7 +18,6 @@ in
       Restart = "on-failure";
       RestartSec = "10s";
 
-      # State directory for model storage (DynamicUser-compatible private path)
       StateDirectory = "stable-diffusion-cpp";
       CacheDirectory = "stable-diffusion-cpp";
       WorkingDirectory = "/var/lib/stable-diffusion-cpp";
@@ -47,7 +42,6 @@ in
       # Allow GPU device access for DynamicUser
       SupplementaryGroups = lib.mkIf cfg.cuda [ "render" "video" ];
 
-      # Hardening — relaxed for GPU access
       NoNewPrivileges = true;
       PrivateTmp = true;
       ProtectSystem = "strict";

@@ -1,20 +1,10 @@
 #!/usr/bin/env fish
-# pimp — photo import guard.
-#
-# Moves card media into a per-camera directory without ever overwriting:
-#   - files absent at the destination are copied and verified
-#   - files byte-identical to an existing one (including a prior -N rename)
-#     are dropped from the card, so reruns are uneventful
-#   - files whose name exists with different bytes get a -1/-2/... suffix
-# Card copies are deleted only after a successful, verified copy.
-#
-# With no arguments, pimp finds the mounted camera card, reads the body from
-# EXIF, and routes into a directory named exactly like the EXIF model
-# (e.g. OM-1MarkII). One body per card is assumed; a mixed card stops for review.
+# pimp — photo import guard: card media into per-camera dirs, never
+# overwriting. Full semantics: pkgs/pimp/README.md.
 
 set -g progname (basename (status filename))
 
-# Optional overrides: EXIF model<TAB>subdir. By default the subdir IS the model.
+# map entries: EXIF model<TAB>subdir; empty = subdir is the model
 set -g _pimp_builtin_map
 
 set -g _pimp_media_ext \
@@ -26,8 +16,6 @@ set -l do_verify 1
 set -l cameras_root "$PIMP_CAMERAS_ROOT"
 set -l map_file ""
 set -l auto_card 0
-
-# --- helpers ----------------------------------------------------------------
 
 function _pimp_usage
     echo "usage: $progname [source-dir] [--dry-run] [--yes] [--no-verify]"
@@ -63,11 +51,8 @@ function _pimp_model_to_dir -a model
             return 0
         end
     end
-    # Identity default: the directory is named exactly like the EXIF model.
     echo "$model"
 end
-
-# --- CLI --------------------------------------------------------------------
 
 argparse 'd/dry-run' 'y/yes' 'n/no-verify' 'camera-map=' 'cameras-root=' 'h/help' -- $argv
 or begin
@@ -87,8 +72,6 @@ if test -n "$cameras_root"
     set cameras_root (string replace -r '/+$' '' "$cameras_root")
 end
 
-# --- camera map -------------------------------------------------------------
-
 set -g map_entries
 if test -n "$map_file"
     if not test -r "$map_file"
@@ -102,9 +85,6 @@ else
     set map_entries $_pimp_builtin_map
 end
 
-# --- source -----------------------------------------------------------------
-# Either an explicit directory, or auto-detect a single mounted camera card.
-
 set -l src_files
 set -l card_label ""
 
@@ -117,8 +97,7 @@ if set -q argv[1]
     set src_files (_pimp_media_under "$source" | sort)
     set card_label "$source"
 else
-    # Mounted removable volumes under the usual automount roots. Iterate real
-    # directory entries (handles spaces in labels) and keep actual mountpoints.
+    # Iterate real dir entries (labels may contain spaces); keep actual mountpoints.
     set -l cards
     set -l empty_cards
     for base in "/run/media/$USER" "/media/$USER"
@@ -166,8 +145,6 @@ if test (count $src_files) -eq 0
     echo "nothing to do — no media in '$card_label' (already imported?)"
     return 0
 end
-
-# --- camera detection -------------------------------------------------------
 
 set -l nfiles (count $src_files)
 set -l sampled
@@ -235,10 +212,7 @@ if not test -d "$dest_dir"; and test $dry_run -eq 0
     end
 end
 
-# --- plan -------------------------------------------------------------------
-# One batch into one body directory. Source paths are absolute, so media spread
-# across several DCIM folders on the card is handled together.
-
+# Absolute source paths: media across several DCIM folders arrive as one batch.
 set -l dest_names
 if test -d "$dest_dir"
     for f in (find "$dest_dir" -maxdepth 1 -type f 2>/dev/null)
@@ -262,8 +236,7 @@ for f in $src_files
     else if cmp -s "$f" "$dest_dir/$name"
         set -a plan_src "$f"; set -a plan_target "$name"; set -a plan_kind dup
     else
-        # Name taken by different bytes. If a prior -N rename is byte-identical
-        # to this file, it was already imported on an earlier run: drop it.
+        # Clash: a byte-identical prior -N rename means already imported.
         set -l ext (path extension "$name")
         set -l stem (string replace -r (string escape --style=regex -- "$ext")'$' '' "$name")
         set -l already ""
@@ -334,8 +307,6 @@ if test $auto_yes -eq 0
     end
 end
 
-# --- execute -----------------------------------------------------------------
-
 set -l moved 0
 set -l dup_removed 0
 set -l saved 0
@@ -389,8 +360,7 @@ if test $failed -gt 0
     return 1
 end
 
-# Auto-detected cards are unmounted (and, if the reader supports it, powered
-# off) so the card can be safely removed. Explicit source args stay mounted.
+# Unmount + power-off only auto-detected cards; explicit sources stay mounted.
 if test $auto_card -eq 1
     if not mountpoint -q "$card_label"
         echo "card already unmounted"

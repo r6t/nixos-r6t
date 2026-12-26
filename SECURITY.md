@@ -1,102 +1,80 @@
 # Security Policy
 
-This repository is a public NixOS flake for personal infrastructure. Treat all
-committed content as public, reusable reference material.
+Public NixOS flake for personal infrastructure. Treat all committed content as
+public, reusable reference material.
 
-## Reporting Security Issues
+## Reporting
 
-Report security issues privately. Do not open a public issue with exploit steps,
-active secrets, private infrastructure details, or proof-of-compromise data.
+Report security issues privately — GitHub private vulnerability reporting if
+enabled, otherwise a private channel already known to you, with only the minimum
+detail needed to establish impact. Never open a public issue with exploit steps,
+active secrets, or proof-of-compromise data. Include affected paths, the exposed
+asset or trust boundary, reachability (internet, LAN, tailnet, local, container,
+build env), and a minimal reproduction.
 
-Use GitHub private vulnerability reporting if it is enabled for this repository.
-If it is not enabled, contact the repository owner through a private channel
-already known to you and include only the minimum detail needed to establish
-impact.
+## Threat model
 
-Useful reports include:
+Not automatically security issues here:
 
-- Affected file paths and line numbers.
-- The exposed asset, privilege, or trust boundary.
-- Whether the issue is exploitable from the public internet, LAN, tailnet, local
-  account, container, or build environment.
-- A minimal reproduction or reasoning path.
-- Suggested mitigations, if known.
-
-## Public Repository Threat Model
-
-The following are not automatically security issues in this repository:
-
-- Public hostnames, domains, local IP addresses, and local mount paths.
+- Public hostnames, domains, local IP addresses, local mount paths.
 - Public SSH keys and GitHub public key URLs.
-- Placeholder secrets in examples.
-- References to secret file paths under `/run/secrets`, SOPS-managed locations,
-  or host-local encrypted storage.
-- Hardware UUIDs, PCI paths, and similar inventory data, unless they create a
-  concrete exploit path.
+- Placeholder secrets in examples; references to secret paths under
+  `/run/secrets`, SOPS-managed locations, or host-local encrypted storage.
+- Hardware UUIDs and PCI paths, absent a concrete exploit path.
 
-The following are security-sensitive and should not be committed unless they are
-intentional, reviewed, and documented:
+Security-sensitive; do not commit unless intentional, reviewed, and documented:
 
-- Plaintext secrets, private keys, auth tokens, API keys, cookies, session files,
-  recovery codes, or seed phrases.
+- Plaintext secrets, private keys, tokens, cookies, session files, recovery
+  codes, seed phrases.
 - Password hashes for remotely reachable services.
-- Reusable enrollment keys or bootstrap tokens, especially if a compromised
-  machine could use them to join a private network.
-- Public reverse-proxy routes to services without authentication, authorization,
-  rate limits, or a clear public-use threat model.
-- Writable host mounts into containers that expose broad source trees, media
+- Reusable enrollment keys or bootstrap tokens that could let a compromised
+  machine join a private network.
+- Public reverse-proxy routes to services without auth, rate limits, or an
+  explicit public-use threat model.
+- Writable host mounts into containers exposing broad source trees, media
   libraries, backups, or application configuration.
-- Mutable container images or external artifacts used in privileged or public
-  services without a pinning and update strategy.
+- Mutable container images or external artifacts in privileged/public services
+  without a pinning and update strategy.
 
-## Configuration Review Checklist
+## Review checklist
 
-Before merging infrastructure changes, review these trust boundaries:
+Before merging infrastructure changes:
 
-- Secrets are stored outside git, encrypted, or referenced by path only.
-- Public routes require application auth, route-level auth, mTLS, IP allowlists,
-  tailnet-only access, or an explicit decision that anonymous access is safe.
-- Monitoring, metrics, logs, admin UIs, model APIs, file converters, and proxy-like
-  tools are not exposed anonymously by accident.
-- Firewalls allow the minimum required ports per interface. Avoid broad trusted
-  interfaces unless the upstream ACL boundary is intentionally relied upon.
+- Secrets live outside git or are referenced by path only.
+- Public routes require app/route auth, mTLS, IP allowlists, tailnet-only
+  access, or an explicit anonymous-safe decision; monitoring, metrics, logs,
+  admin UIs, model APIs, and proxy-like tools are never exposed anonymously by
+  accident.
+- Firewalls allow the minimum ports per interface; broad trusted interfaces only
+  when the upstream ACL boundary is intentionally relied upon.
 - Containers bind host proxy devices to `127.0.0.1` when only the host reverse
-  proxy needs access.
-- Container mounts are read-only unless write access is required. Writable mounts
-  are scoped to the smallest practical host path.
-- Container nesting, GPU passthrough, host networking, Docker-in-LXC, and other
-  isolation relaxations are enabled only for workloads that need them.
-- Tailscale and other enrollment keys are short-lived, tagged, least-privilege,
-  mounted read-only, and rotated after suspected exposure.
-- NFS, SMB, SSH, Incus, and admin APIs are restricted to specific clients or
-  management networks where possible.
-- Logs are written with restrictive permissions and rotated safely because logs
-  can contain tokens, URLs, headers, and personal data.
-- External images, package sources, and plugins are pinned or otherwise reviewed
-  before deployment.
+  proxy needs access; mounts are read-only and scoped to the smallest practical
+  path unless writes are required.
+- Nesting, GPU passthrough, host networking, Docker-in-LXC, and other isolation
+  relaxations only for workloads that need them.
+- Enrollment keys are short-lived, tagged, least-privilege, mounted read-only,
+  and rotated after suspected exposure.
+- NFS, SMB, SSH, Incus, and admin APIs restricted to specific clients or
+  management networks.
+- Logs get restrictive permissions and safe rotation — they can carry tokens,
+  URLs, headers, and personal data.
+- External images, package sources, and plugins pinned or reviewed before
+  deployment.
 
-## Incident Response
+## Incident response
 
-If a secret or credential may have been committed or exposed:
+Exposed credential or secret:
 
-- Revoke or rotate it first. Removing it from git is not sufficient.
-- Audit live systems for use of the old credential.
-- Replace shared credentials with per-service or per-host credentials where
-  possible.
-- Review logs for unauthorized use during the exposure window.
-- Document the root cause and the prevention added afterward.
+- Revoke/rotate first — removing it from git is not sufficient.
+- Audit live systems and logs for use of the old credential during the exposure
+  window; replace shared credentials with per-service/per-host ones; document
+  root cause and the prevention added.
 
-If a public service may have been unintentionally exposed:
+Unintentionally exposed public service:
 
-- Remove the public route or restrict access first.
-- Check service logs, reverse-proxy logs, and application state for abuse.
-- Rotate credentials that may have appeared in logs or application data.
-- Add a regression check or checklist item so the exposure pattern is not
-  repeated.
+- Remove the route or restrict access first; check service, reverse-proxy logs,
+  and application state for abuse; rotate credentials that may appear in logs;
+  add a regression check so the pattern is not repeated.
 
-## Maintenance Expectations
-
-Security review is part of normal infrastructure maintenance. Periodically audit
-public routes, tailnet ACL assumptions, container mounts, service authentication,
-and secret references. Prefer small, explicit configuration over broad reusable
-defaults when crossing trust boundaries.
+Security review is normal maintenance: periodically audit public routes, tailnet
+ACL assumptions, container mounts, service authentication, and secret references.

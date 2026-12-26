@@ -69,10 +69,9 @@ def select_exit(name, state, run_command=None):
 def reconcile(name, backup=None):
     """Prefer the canonical exit; use the declared backup only while it is down.
 
-    Never clear an unavailable exit into a direct-ISP fallback: whichever name
-    is selected must resolve to an online, approved exit peer or readiness
-    fails closed. Selection returns to the canonical exit automatically once
-    it reappears, because every tick re-resolves it first.
+    Never clear an unavailable exit into a direct-ISP fallback: selection must
+    resolve to an online, approved peer or readiness fails closed. Every tick
+    re-resolves the canonical name first, so it reclaims automatically.
     """
     state = read_status()
     try:

@@ -31,8 +31,8 @@ separately. `tailscale.funnel.enable = false` retains discovery without publishi
 
 The adapter defaults to backend peer `immich` and proxy peer/tag
 `immich-public-proxy` / `tag:immich-public-proxy`. Keep the public guest's enrollment
-credential scoped to that identity. Tailscale status parsing, naming, and address
-ranges live under `tailscale/`; the application and nftables policy stay separate.
+credential scoped to that identity. Adapter code (status parsing, naming, address
+ranges) lives under `tailscale/`, separate from application/nftables policy.
 
 The gateway and publisher require `ingressEnableFile`. Removing the marker must
 be accompanied by stopping both active services. Runtime origin tokens are one
