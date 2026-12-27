@@ -1,4 +1,4 @@
-{ lib, config, pkgs, ... }:
+{ lib, config, ... }:
 
 let
   cfg = config.mine.immich;
@@ -24,9 +24,6 @@ in
     port = immichPort;
     accelerationDevices = null;
     environment = {
-      MACHINE_LEARNING_ACCELERATION = "cpu";
-      MACHINE_LEARNING_CACHE_FOLDER = "/var/cache/immich";
-      MACHINE_LEARNING_MODEL_TTL = "300";
       AUTHENTICATION_PASSWORD_ENABLED = if cfg.oidcIssuerUrl == null then "true" else "false";
     } // lib.optionalAttrs (cfg.oidcIssuerUrl != null) {
       AUTHENTICATION_OIDC_ENABLED = "true";
@@ -35,11 +32,8 @@ in
       AUTHENTICATION_OIDC_BUTTON_TEXT = "Login with Pocket ID";
     };
     machine-learning = {
-      # environment.LD_LIBRARY_PATH = "${pkgs.python312Packages.onnxruntime}/lib    /python3.12/site-packages/onnxruntime/capi";
       environment = {
-        LD_LIBRARY_PATH = "${pkgs.python312Packages.onnxruntime}/lib/python3.12/site-packages/onnxruntime/capi";
         MACHINE_LEARNING_DEVICE_IDS = "0";
-        MACHINE_LEARNING_CACHE_FOLDER = "/var/cache/immich";
         MACHINE_LEARNING_ACCELERATION = "cpu";
         MACHINE_LEARNING_MODEL_TTL = "300";
         MPLCONFIGDIR = "/var/cache/immich";
