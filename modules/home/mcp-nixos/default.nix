@@ -17,5 +17,13 @@ in
         enabled = true;
       };
     };
+
+    # Home Manager's MCP transform drops protocol.
+    programs.opencode.settings.mcp.nixos = {
+      type = "local";
+      command = [ (lib.getExe cfg.package) ];
+      enabled = true;
+      protocol = "2026-07-28";
+    };
   });
 }
