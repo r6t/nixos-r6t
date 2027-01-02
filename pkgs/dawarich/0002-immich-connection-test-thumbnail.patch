@@ -1,0 +1,12 @@
+--- a/app/services/immich/connection_tester.rb
++++ b/app/services/immich/connection_tester.rb
+@@ -48,8 +48,7 @@
+     Integrations::Transport.request(
+       :post, "#{url}/api/search/metadata",
+       headers: { 'x-api-key' => api_key, 'accept' => 'application/json', 'Content-Type' => 'application/json' },
+-      body: { takenAfter: Time.current.beginning_of_day.iso8601, size: 1, page: 1, order: 'asc',
+-              withExif: true }.to_json,
++      body: { size: 1, page: 1, order: 'asc', withExif: true }.to_json,
+       skip_ssl_verification:
+     )
+   end
