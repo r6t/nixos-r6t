@@ -1,0 +1,28 @@
+--- a/app/services/immich/request_photos.rb
++++ b/app/services/immich/request_photos.rb
+@@ -75,7 +75,6 @@
+ 
+   def request_body(page)
+     body = {
+-      takenAfter: normalize_date(start_date),
+       size: 1000,
+       page: page,
+       order: 'asc',
+@@ -84,9 +83,15 @@
+       visibility: 'timeline'
+     }
+ 
+-    return body unless end_date
++    taken_after = normalize_date(start_date)
++    body[:takenAfter] = taken_after if taken_after.present?
+ 
+-    body.merge(takenBefore: normalize_date(end_date, end_of_day: true))
++    if end_date.present?
++      taken_before = normalize_date(end_date, end_of_day: true)
++      body[:takenBefore] = taken_before if taken_before.present?
++    end
++
++    body
+   end
+ 
+   def time_framed_data(data)
